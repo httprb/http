@@ -310,6 +310,8 @@ module HTTP
 
     private
 
+    def smart_values: () -> Hash[String, String | Array[String]?]
+    def smart_value: (Array[String] values) -> (String | Array[String]?)
     def wire_name_for: (String | Symbol name, String lookup_name) -> String
     def normalize_header: (String | Symbol name) -> String
     def validate_value: (String | Array[String] value) -> String
