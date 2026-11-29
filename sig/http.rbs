@@ -322,6 +322,7 @@ module HTTP
       COMPLIANT_NAME_RE: Regexp
       NAME_PARTS_SEPARATOR_RE: Regexp
       CACHE_KEY: Symbol
+      MAX_CACHE_SIZE: Integer
 
       def call: (String | Symbol name) -> String
 
