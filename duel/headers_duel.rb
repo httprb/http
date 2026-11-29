@@ -39,3 +39,26 @@ duel "headers: merge request headers" do
   end
   @defaults.merge(@extra)
 end
+
+# Many distinct names, as a hostile server can send: each of these is
+# linear in the number of headers, and rescanning the headers once per
+# name (as before GHSA-ph5j-43wj-rccx) makes it about a thousand times
+# slower here, not a few percent.
+many_names = lambda do
+  @headers = HTTP::Headers.new
+  1_000.times { |i| @headers.add("X-Header-#{i}", "value #{i}") }
+end
+
+duel("headers: hash 1,000 distinct names", setup: many_names) { @headers.to_h }
+
+duel("headers: deconstruct 1,000 distinct names", setup: many_names) { @headers.deconstruct_keys(nil) }
+
+duel("headers: copy 1,000 distinct names", setup: many_names) { HTTP::Headers.coerce(@headers) }
+
+duel "headers: merge 1,000 distinct names" do
+  once do
+    instance_exec(&many_names)
+    @base = HTTP::Headers.coerce("Accept" => "application/json", "X-Header-0" => "old")
+  end
+  @base.merge(@headers)
+end

@@ -52,3 +52,15 @@ duel "response: build one and read its metadata" do
   response.chunked?
   response.status.success?
 end
+
+# A response coerces its parsed headers once. That must stay linear in
+# their number, or a response with many distinct names stalls before
+# anyone reads it (GHSA-ph5j-43wj-rccx).
+duel "response: build one with 1,000 distinct headers" do
+  once do
+    @headers = HTTP::Headers.new
+    1_000.times { |i| @headers.add("X-Header-#{i}", "value #{i}") }
+    @request = HTTP::Request.new(verb: :get, uri: "https://api.example.com/v1/users/42")
+  end
+  HTTP::Response.new(status: 200, version: "1.1", headers: @headers, body: "", request: @request)
+end
