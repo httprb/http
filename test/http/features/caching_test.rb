@@ -792,6 +792,16 @@ class HTTPFeaturesCachingEntryTest < Minitest::Test
     assert_equal "max-age=120", entry.headers["Cache-Control"]
   end
 
+  def test_update_headers_keeps_every_value_of_a_repeated_304_header
+    entry = make_entry(headers: { "Vary" => "Cookie" })
+    new_headers = HTTP::Headers.new
+    new_headers.add "Vary", "Accept"
+    new_headers.add "Vary", "Origin"
+    entry.update_headers!(new_headers)
+
+    assert_equal %w[Accept Origin], entry.headers.get("Vary")
+  end
+
   # -- #revalidate! --
 
   def test_revalidate_resets_stored_at_to_current_time

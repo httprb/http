@@ -23,15 +23,15 @@ module HTTP
       # @return [Headers]
       # @api public
       def coerce(object)
+        return object.dup if object.is_a?(Headers)
+
         object = if    object.respond_to?(:to_hash) then object.to_hash
                  elsif object.respond_to?(:to_h) then object.to_h
                  elsif object.respond_to?(:to_a) then object.to_a
                  else raise Error, "Can't coerce #{object.inspect} to Headers"
                  end
 
-        headers = new
-        object.each { |k, v| headers.add k, v }
-        headers
+        new.tap { |headers| object.each { |k, v| headers.add k, v } }
       end
       # @!method [](object)
       #   Coerces given object into Headers
@@ -155,14 +155,7 @@ module HTTP
     # @return [String] if header has exactly one value
     # @return [Array<String>] if header has more than one value
     # @api public
-    def [](name)
-      values = get(name)
-      return if values.empty?
-
-      return values unless values.one?
-
-      values.join
-    end
+    def [](name) = smart_value(get(name))
 
     # Tells whether header with given name is set
     #
@@ -184,7 +177,8 @@ module HTTP
     # @return [Hash]
     # @api public
     def to_h
-      keys.to_h { |k| [k, self[k]] }
+      values = smart_values
+      @pile.to_h { |lookup_name, wire_name| [wire_name, values.fetch(lookup_name)] }
     end
     # @!method to_hash
     #   @see #to_h
@@ -200,7 +194,7 @@ module HTTP
     # @return [Hash{Symbol => Object}]
     # @api public
     def deconstruct_keys(keys)
-      hash = @pile.map { |_, k, _| k }.to_h { |k| [k.tr("A-Z-", "a-z_").to_sym, self[k]] }
+      hash = to_h.transform_keys { |name| name.tr("A-Z-", "a-z_").to_sym }
       keys ? hash.slice(*keys) : hash
     end
 
@@ -291,8 +285,9 @@ module HTTP
     # @api public
     def merge!(other)
       coerced = self.class.coerce(other)
-      names = coerced.keys
-      names.each { |name| set name, coerced.get(name) }
+      names = coerced.keys.to_h { |name| [normalize_header(name), true] }
+      @pile.delete_if { |lookup_name, _| names.key?(lookup_name) }
+      coerced.each { |name, value| add(name, value) }
     end
 
     # Returns new instance with other headers merged in
@@ -308,6 +303,25 @@ module HTTP
     end
 
     private
+
+    # Smart values for every header, keyed by lookup name
+    #
+    # Groups the pile in one pass, so building a whole Hash costs O(n)
+    # rather than one full scan of the pile per header name.
+    #
+    # @return [Hash{String => String, Array<String>}]
+    # @api private
+    def smart_values = @pile.group_by(&:first).transform_values { |entries| smart_value(entries.map(&:last)) }
+
+    # Collapses a list of values as described in {#[]}
+    #
+    # @return [nil, String, Array<String>]
+    # @api private
+    def smart_value(values)
+      return values.join if values.one?
+
+      values unless values.empty?
+    end
 
     # Returns the wire name for a header
     #
