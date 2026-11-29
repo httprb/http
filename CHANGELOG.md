@@ -45,6 +45,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   defeating streaming as a way to bound memory use. Compressed input is now
   inflated in 4 KiB slices. ([#865])
 
+### Security
+
+- [GHSA-ph5j-43wj-rccx]: Building a hash from a set of headers now takes
+  linear time. `HTTP::Headers#to_h` and `#deconstruct_keys` rescanned every
+  header once per distinct name, and `HTTP::Response.new` coerced the parsed
+  headers through `#to_hash`, so a response with many distinct header names
+  cost O(n²) CPU on every request, even when the caller never read the
+  headers (50,000 names took minutes). `HTTP::Headers.coerce` now copies an
+  `HTTP::Headers` directly, and `#merge!` and the cache's 304 revalidation
+  (`HTTP::Features::Caching::Entry#update_headers!`) replace headers in one
+  pass. A 304 that repeats a header now keeps all of its values instead of
+  only the last. The per-thread header name normalization cache is also
+  capped at 1,000 names, so a server sending fresh header names can no longer
+  grow a long-lived client's memory without limit.
+
 ## [6.0.4] - 2026-07-14
 
 ### Fixed
@@ -352,4 +367,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#865]: https://github.com/httprb/http/pull/865
 [#863]: https://github.com/httprb/http/issues/863
 
+[GHSA-ph5j-43wj-rccx]: https://github.com/httprb/http/security/advisories/GHSA-ph5j-43wj-rccx
 [GHSA-r98x-p6m8-xcrv]: https://github.com/httprb/http/security/advisories/GHSA-r98x-p6m8-xcrv
