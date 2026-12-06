@@ -8,8 +8,10 @@ module HTTP
   #
   # Each hop gets only the cookies that may be sent to its URI, using the
   # jar's domain, path and Secure rules. Cookies the caller supplied in the
-  # initial request's Cookie header are sent only to that request's origin
-  # (scheme, host and port), the same rule that applies to Authorization.
+  # initial request's Cookie header are sent only while the redirects stay on
+  # that request's origin (scheme, host and port). Once a hop leaves it, they
+  # are not sent again, even to a later hop back on the origin. This is the
+  # rule that applies to Authorization.
   #
   # @api private
   class RedirectCookies
@@ -78,16 +80,18 @@ module HTTP
 
     # Select the cookies that may be sent to a URI
     #
+    # Hops must be passed in order. The first hop off the original origin
+    # stops the caller's cookies for the rest of the redirects.
+    #
     # @param uri [HTTP::URI] the request URI
     # @return [Array<HTTP::Cookie>]
     # @api private
     def cookies_for(uri)
+      @left ||= !@origin.eql?(uri.origin)
       cookies = @jar.cookies(uri)
+      return cookies unless @left
 
-      case uri.origin
-      when @origin then cookies
-      else cookies.reject { |cookie| @own.any? { |own| own.equal?(cookie) } }
-      end
+      cookies.reject { |cookie| @own.any? { |own| own.equal?(cookie) } }
     end
   end
 end

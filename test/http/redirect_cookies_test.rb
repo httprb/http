@@ -64,6 +64,28 @@ class HTTPRedirectCookiesTest < Minitest::Test
     assert_nil cookie_header(caller_cookies, "http://trusted.example/")
   end
 
+  def test_does_not_send_caller_cookies_back_to_the_origin_after_leaving_it
+    cookies = caller_cookies
+    cookie_header(cookies, "https://evil.test/")
+
+    assert_nil cookie_header(cookies, "https://trusted.example/delete-account")
+  end
+
+  def test_keeps_sending_caller_cookies_while_every_hop_stays_on_the_origin
+    cookies = caller_cookies
+    cookie_header(cookies, "https://trusted.example/a")
+
+    assert_equal "session=secret; theme=dark", cookie_header(cookies, "https://trusted.example/b")
+  end
+
+  def test_sends_a_set_cookie_back_to_its_host_after_leaving_it
+    cookies = caller_cookies("session=secret")
+    cookies.store(build_response("https://trusted.example/login", "sid=1; Path=/"))
+    cookie_header(cookies, "https://idp.test/")
+
+    assert_equal "sid=1", cookie_header(cookies, "https://trusted.example/")
+  end
+
   def test_sends_no_cookies_when_the_caller_supplied_none
     assert_nil cookie_header(caller_cookies(nil), "https://trusted.example/home")
   end

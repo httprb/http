@@ -250,6 +250,7 @@ module HTTP
     @origin: String
     @jar: CookieJar
     @own: Array[Cookie]
+    @left: bool?
 
     def initialize: (Request request) -> void
     def store: (Response response) -> void
