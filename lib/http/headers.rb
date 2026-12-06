@@ -23,11 +23,13 @@ module HTTP
       # @return [Headers]
       # @api public
       def coerce(object)
-        return object.dup if object.is_a?(Headers)
-
-        object = if    object.respond_to?(:to_hash) then object.to_hash
-                 elsif object.respond_to?(:to_h)    then object.to_h
-                 elsif object.respond_to?(:to_a)    then object.to_a
+        # A Headers instance is copied pair by pair rather than through
+        # #to_hash, which would repeat the values of case variant names and
+        # collapse the order of interleaved ones.
+        object = if    object.is_a?(Headers) then object
+                 elsif object.respond_to?(:to_hash) then object.to_hash
+                 elsif object.respond_to?(:to_h) then object.to_h
+                 elsif object.respond_to?(:to_a) then object.to_a
                  else raise Error, "Can't coerce #{object.inspect} to Headers"
                  end
 
@@ -176,10 +178,7 @@ module HTTP
     #
     # @return [Hash]
     # @api public
-    def to_h
-      values = smart_values
-      @pile.to_h { |lookup_name, wire_name| [wire_name, values.fetch(lookup_name)] }
-    end
+    def to_h = hash_by_name(&:itself)
     # @!method to_hash
     #   @see #to_h
     #   @return [Hash]
@@ -194,7 +193,7 @@ module HTTP
     # @return [Hash{Symbol => Object}]
     # @api public
     def deconstruct_keys(keys)
-      hash = to_h.transform_keys { |name| name.tr("A-Z-", "a-z_").to_sym }
+      hash = hash_by_name { |name| name.tr("A-Z-", "a-z_").to_sym }
       keys ? hash.slice(*keys) : hash
     end
 
@@ -285,8 +284,8 @@ module HTTP
     # @api public
     def merge!(other)
       coerced = self.class.coerce(other)
-      names = coerced.keys.to_h { |name| [normalize_header(name), true] }
-      @pile.delete_if { |lookup_name, _| names.key?(lookup_name) }
+      names = coerced.keys.to_set { |name| normalize_header(name) }
+      @pile.delete_if { |lookup_name, _| names.include?(lookup_name) }
       coerced.each { |name, value| add(name, value) }
     end
 
@@ -304,14 +303,19 @@ module HTTP
 
     private
 
-    # Smart values for every header, keyed by lookup name
+    # Hash of smart values (see {#[]}), keyed by what the block returns for
+    # each wire name
     #
-    # Groups the pile in one pass, so building a whole Hash costs O(n)
-    # rather than one full scan of the pile per header name.
+    # Groups the pile by lookup name in one pass, so building the whole Hash
+    # costs O(n) rather than one full scan of the pile per header name.
     #
-    # @return [Hash{String => String, Array<String>}]
+    # @yieldparam [String] wire_name
+    # @return [Hash]
     # @api private
-    def smart_values = @pile.group_by(&:first).transform_values { |entries| smart_value(entries.map(&:last)) }
+    def hash_by_name
+      values = @pile.group_by(&:first).transform_values { |entries| smart_value(entries.map(&:last)) }
+      @pile.to_h { |lookup_name, wire_name| [yield(wire_name), values.fetch(lookup_name)] }
+    end
 
     # Collapses a list of values as described in {#[]}
     #
