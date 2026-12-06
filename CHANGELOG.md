@@ -54,9 +54,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   check. Cookies supplied by the caller (through `HTTP.cookies` or a `Cookie`
   header) and cookies set by a redirect response were sent to whatever host
   the redirect pointed to, and `Secure` cookies could be sent over plain
-  HTTP. Cookies supplied by the caller are now sent only to the original
-  request's origin (scheme, host and port), like `Authorization`. Cookies set
-  by responses follow their `Domain`, `Path` and `Secure` attributes.
+  HTTP. Cookies supplied by the caller are now sent only while the redirects
+  stay on the original request's origin (scheme, host and port), like
+  `Authorization`. Once a hop leaves that origin, they are not sent again,
+  even when a later hop comes back to it. Cookies set by responses follow
+  their `Domain`, `Path` and `Secure` attributes. ([#705])
+- As part of the same fix, a redirect from `http://` to `https://` on the same
+  host no longer carries cookies supplied by the caller, because the scheme is
+  part of the origin. Cookies set by responses still follow it. To keep
+  sending a cookie after the upgrade, request the `https://` URL directly.
   ([#705])
 - [GHSA-ph5j-43wj-rccx]: Building a hash from a set of headers now takes
   linear time. `HTTP::Headers#to_h` and `#deconstruct_keys` rescanned every

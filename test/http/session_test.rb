@@ -445,12 +445,20 @@ class HTTPSessionTest < Minitest::Test
     session&.close
   end
 
-  def test_cookie_scoping_sends_caller_cookies_when_redirected_back_to_the_original_origin
+  def test_cookie_scoping_does_not_send_caller_cookies_when_redirected_back_to_the_original_origin
     back = "#{trusted_endpoint}/echo-cookies"
     response = HTTP.cookies(session: "secret").follow
                    .get(redirect_to(trusted_endpoint, redirect_to(dummy.endpoint, back)))
 
-    assert_equal "session=secret", response.to_s
+    assert_equal "", response.to_s
+  end
+
+  def test_cookie_scoping_sends_a_set_cookie_when_redirected_back_to_its_host
+    back = "#{trusted_endpoint}/echo-cookies"
+    url = redirect_setting_cookie(trusted_endpoint, redirect_to(dummy.endpoint, back), "sid=1; Path=/")
+    response = HTTP.cookies(session: "secret").follow.get(url)
+
+    assert_equal "sid=1", response.to_s
   end
 
   def test_cookie_scoping_sends_caller_cookies_to_another_path_on_the_same_origin
