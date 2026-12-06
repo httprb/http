@@ -45,6 +45,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   defeating streaming as a way to bound memory use. Compressed input is now
   inflated in 4 KiB slices. ([#865])
 
+## [6.0.5] - 2026-12-06
+
 ### Security
 
 - [GHSA-ghqf-g6r6-74qp]: When following redirects, cookies are now sent only
@@ -351,7 +353,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   body chunks are now logged as they are streamed, preserving
   `response.body.each` ([#785])
 
-[Unreleased]: https://github.com/httprb/http/compare/v6.0.4...HEAD
+[Unreleased]: https://github.com/httprb/http/compare/v6.0.5...HEAD
+[6.0.5]: https://github.com/httprb/http/compare/v6.0.4...v6.0.5
 [6.0.4]: https://github.com/httprb/http/compare/v6.0.3...v6.0.4
 [6.0.3]: https://github.com/httprb/http/compare/v6.0.2...v6.0.3
 [6.0.2]: https://github.com/httprb/http/compare/v6.0.1...v6.0.2
