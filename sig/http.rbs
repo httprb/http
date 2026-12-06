@@ -311,7 +311,7 @@ module HTTP
 
     private
 
-    def smart_values: () -> Hash[String, String | Array[String]?]
+    def hash_by_name: [K] () { (String wire_name) -> K } -> Hash[K, String | Array[String]?]
     def smart_value: (Array[String] values) -> (String | Array[String]?)
     def wire_name_for: (String | Symbol name, String lookup_name) -> String
     def normalize_header: (String | Symbol name) -> String
@@ -324,6 +324,7 @@ module HTTP
       NAME_PARTS_SEPARATOR_RE: Regexp
       CACHE_KEY: Symbol
       MAX_CACHE_SIZE: Integer
+      MAX_CACHED_NAME_BYTESIZE: Integer
 
       def call: (String | Symbol name) -> String
 

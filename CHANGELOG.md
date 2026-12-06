@@ -57,8 +57,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`HTTP::Features::Caching::Entry#update_headers!`) replace headers in one
   pass. A 304 that repeats a header now keeps all of its values instead of
   only the last. The per-thread header name normalization cache is also
-  capped at 1,000 names, so a server sending fresh header names can no longer
-  grow a long-lived client's memory without limit.
+  capped at 1,000 names and skips names longer than 64 bytes, so a server
+  sending fresh or very long header names can no longer grow a long-lived
+  client's memory without limit. Related behavior changes:
+  - `HTTP::Headers#merge!` and `HTTP::Headers.coerce` keep the source order
+    of interleaved names (`A, B, A` stays `A, B, A` rather than becoming
+    `A, A, B`). Values of the same name keep their relative order as before.
+  - Names that differ only in case (`Vary` and `vary`) keep their own wire
+    names through `#merge!` and `.coerce`, instead of all taking the last
+    spelling.
+  - `HTTP::Headers#to_h` now maps every case variant of a name to one shared
+    Array of values, so changing that Array through one key shows under the
+    others too.
+  - `HTTP::Response.new` no longer repeats the values of names that differ
+    only in case. A response with `Set-Cookie: a=1` and `set-cookie: b=2`
+    used to end up with four headers and four cookies, and n case variants
+    of one name grew to n² headers.
 
 ## [6.0.4] - 2026-07-14
 
