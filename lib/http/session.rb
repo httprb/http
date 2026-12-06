@@ -6,6 +6,7 @@ require "http/cookie_jar"
 require "http/headers"
 require "http/redirector"
 require "http/request/builder"
+require "http/redirect_cookies"
 
 module HTTP
   # Thread-safe options builder for configuring HTTP requests.
@@ -157,17 +158,16 @@ module HTTP
     # @return [HTTP::Response] the response
     # @api private
     def perform_request(client, verb, uri, merged)
-      cookie_jar = CookieJar.new
       builder = Request::Builder.new(merged)
       req = builder.build(verb, uri)
       client ||= client_for_origin(req.uri.origin)
-      load_cookies(cookie_jar, req)
+      cookies = RedirectCookies.new(req)
       res = client.perform(req, merged)
-      store_cookies(cookie_jar, res)
+      cookies.store(res)
 
       return res unless merged.follow
 
-      perform_redirects(cookie_jar, client, req, res, merged)
+      perform_redirects(cookies, client, req, res, merged)
     end
 
     # Follow redirects with cookie management
@@ -177,22 +177,22 @@ module HTTP
     # the redirect target's origin, allowing cross-origin redirects
     # without raising {StateError}.
     #
-    # @param jar [HTTP::CookieJar] the cookie jar
+    # @param cookies [HTTP::RedirectCookies] the request's cookies
     # @param client [HTTP::Client] the client for the initial request
     # @param req [HTTP::Request] the original request
     # @param res [HTTP::Response] the initial redirect response
     # @param opts [HTTP::Options] the merged options
     # @return [HTTP::Response] the final non-redirect response
     # @api private
-    def perform_redirects(jar, client, req, res, opts)
+    def perform_redirects(cookies, client, req, res, opts)
       builder = Request::Builder.new(opts)
       follow = opts.follow || {} #: Hash[untyped, untyped]
       Redirector.new(**follow).perform(req, res) do |redirect_req|
         wrapped = builder.wrap(redirect_req)
-        apply_cookies(jar, wrapped)
-        apply_cookies(jar, redirect_req)
+        cookies.apply(wrapped)
+        cookies.apply(redirect_req)
         response = redirect_client(client, wrapped).perform(wrapped, opts)
-        store_cookies(jar, response)
+        cookies.store(response)
         response
       end
     end
@@ -230,51 +230,6 @@ module HTTP
       return default_options if origin == default_options.persistent
 
       default_options.merge(persistent: origin, base_uri: nil)
-    end
-
-    # Load cookies from the request's Cookie header into the jar
-    #
-    # @param jar [HTTP::CookieJar] the cookie jar
-    # @param request [HTTP::Request] the request
-    # @return [void]
-    # @api private
-    def load_cookies(jar, request)
-      header = request.headers[Headers::COOKIE]
-      cookies = HTTP::Cookie.cookie_value_to_hash(header.to_s)
-
-      cookies.each do |name, value|
-        jar.add(HTTP::Cookie.new(name, value, path: request.uri.path, domain: request.host))
-      end
-    end
-
-    # Store cookies from the response's Set-Cookie headers into the jar
-    #
-    # @param jar [HTTP::CookieJar] the cookie jar
-    # @param response [HTTP::Response] the response
-    # @return [void]
-    # @api private
-    def store_cookies(jar, response)
-      response.cookies.each do |cookie|
-        if cookie.value == ""
-          jar.delete(cookie)
-        else
-          jar.add(cookie)
-        end
-      end
-    end
-
-    # Apply cookies from the jar to the request's Cookie header
-    #
-    # @param jar [HTTP::CookieJar] the cookie jar
-    # @param request [HTTP::Request] the request
-    # @return [void]
-    # @api private
-    def apply_cookies(jar, request)
-      if jar.empty?
-        request.headers.delete(Headers::COOKIE)
-      else
-        request.headers.set(Headers::COOKIE, jar.map { |c| "#{c.name}=#{c.value}" }.join("; "))
-      end
     end
   end
 end

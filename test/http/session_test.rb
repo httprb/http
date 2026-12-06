@@ -3,11 +3,13 @@
 require "test_helper"
 
 require "support/dummy_server"
+require "support/ssl_helper"
 
 class HTTPSessionTest < Minitest::Test
   cover "HTTP::Session*"
   run_server(:dummy) { DummyServer.new }
   run_server(:dummy2) { DummyServer.new }
+  run_server(:dummy_ssl) { DummyServer.new(ssl: true) }
 
   def session
     @session ||= HTTP::Session.new
@@ -391,6 +393,121 @@ class HTTPSessionTest < Minitest::Test
     assert_equal "from_origin=yes", response.to_s
   ensure
     session&.close
+  end
+
+  # cookie scoping on redirects
+
+  # The dummy servers listen on 127.0.0.1, so "localhost" reaches the same
+  # server under a different host name.
+  def trusted_endpoint
+    "http://localhost:#{dummy.port}"
+  end
+
+  def other_host_echo
+    "#{dummy.endpoint}/echo-cookies"
+  end
+
+  def redirect_to(base, target)
+    "#{base}/cross-origin-redirect?#{URI.encode_www_form(target: target)}"
+  end
+
+  def redirect_setting_cookie(base, target, cookie)
+    "#{base}/redirect-setting-cookie?#{URI.encode_www_form(target: target, cookie: cookie)}"
+  end
+
+  def test_cookie_scoping_does_not_send_caller_cookies_to_a_different_host
+    response = HTTP.cookies(session: "secret").follow
+                   .get(redirect_to(trusted_endpoint, other_host_echo))
+
+    assert_equal "", response.to_s
+  end
+
+  def test_cookie_scoping_does_not_send_a_caller_cookie_header_to_a_different_host
+    response = HTTP.auth("Bearer token").headers("Cookie" => "session=secret").follow
+                   .get(redirect_to(trusted_endpoint, other_host_echo))
+
+    assert_equal "", response.to_s
+  end
+
+  def test_cookie_scoping_does_not_send_caller_cookies_to_a_different_port
+    response = HTTP.cookies(session: "secret").follow
+                   .get(redirect_to(dummy.endpoint, "#{dummy2.endpoint}/echo-cookies"))
+
+    assert_equal "", response.to_s
+  end
+
+  def test_cookie_scoping_does_not_send_caller_cookies_through_a_persistent_session
+    session = HTTP.persistent(trusted_endpoint).cookies(session: "secret").follow
+    response = session.get(redirect_to(trusted_endpoint, other_host_echo))
+
+    assert_equal "", response.to_s
+  ensure
+    session&.close
+  end
+
+  def test_cookie_scoping_sends_caller_cookies_when_redirected_back_to_the_original_origin
+    back = "#{trusted_endpoint}/echo-cookies"
+    response = HTTP.cookies(session: "secret").follow
+                   .get(redirect_to(trusted_endpoint, redirect_to(dummy.endpoint, back)))
+
+    assert_equal "session=secret", response.to_s
+  end
+
+  def test_cookie_scoping_sends_caller_cookies_to_another_path_on_the_same_origin
+    response = HTTP.cookies(session: "secret").follow
+                   .get(redirect_to(trusted_endpoint, "#{trusted_endpoint}/echo-cookies"))
+
+    assert_equal "session=secret", response.to_s
+  end
+
+  def test_cookie_scoping_does_not_send_a_host_only_set_cookie_to_a_different_host
+    url = redirect_setting_cookie(trusted_endpoint, other_host_echo, "sid=secret; Path=/; HttpOnly")
+    response = HTTP.follow.get(url)
+
+    assert_equal "", response.to_s
+  end
+
+  def test_cookie_scoping_does_not_send_a_domain_set_cookie_to_a_different_host
+    url = redirect_setting_cookie(trusted_endpoint, other_host_echo, "sid=secret; Domain=localhost; Path=/")
+    response = HTTP.follow.get(url)
+
+    assert_equal "", response.to_s
+  end
+
+  def test_cookie_scoping_does_not_send_a_set_cookie_back_to_a_different_host
+    planted = redirect_setting_cookie(dummy.endpoint, "#{trusted_endpoint}/echo-cookies", "planted=1; Path=/")
+    response = HTTP.follow.get(redirect_to(trusted_endpoint, planted))
+
+    assert_equal "", response.to_s
+  end
+
+  def test_cookie_scoping_does_not_send_a_set_cookie_outside_its_path
+    url = redirect_setting_cookie(trusted_endpoint, "#{trusted_endpoint}/echo-cookies", "sid=secret; Path=/admin")
+    response = HTTP.follow.get(url)
+
+    assert_equal "", response.to_s
+  end
+
+  def test_cookie_scoping_sends_a_set_cookie_within_its_path
+    target = "#{trusted_endpoint}/echo-cookies"
+    url = redirect_setting_cookie(trusted_endpoint, target, "sid=secret; Path=/echo-cookies")
+    response = HTTP.follow.get(url)
+
+    assert_equal "sid=secret", response.to_s
+  end
+
+  def test_cookie_scoping_does_not_send_a_secure_set_cookie_over_plain_http
+    url = redirect_setting_cookie(dummy_ssl.endpoint, other_host_echo, "sid=secret; Secure; Path=/")
+    response = HTTP::Session.new(ssl_context: SSLHelper.client_context).follow.get(url)
+
+    assert_equal "", response.to_s
+  end
+
+  def test_cookie_scoping_sends_a_non_secure_set_cookie_from_https_to_http_on_the_same_host
+    url = redirect_setting_cookie(dummy_ssl.endpoint, other_host_echo, "sid=plain; Path=/")
+    response = HTTP::Session.new(ssl_context: SSLHelper.client_context).follow.get(url)
+
+    assert_equal "sid=plain", response.to_s
   end
 
   def test_cross_origin_reuses_pooled_connections_within_the_same_origin
