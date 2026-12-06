@@ -313,7 +313,7 @@ module HTTP
     def inspect: () -> String
     def keys: () -> Array[String]
     def ==: (untyped other) -> bool
-    def each: () { (Array[String]) -> void } -> Headers
+    def each: () { ([String, String]) -> void } -> Headers
            | () -> Enumerator[Array[String], Headers]
     def empty?: () -> bool
     def hash: () -> Integer
