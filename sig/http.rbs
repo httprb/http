@@ -241,13 +241,25 @@ module HTTP
 
     def branch: (Options options) -> Session
     def perform_request: (Client? client, verb verb, untyped uri, Options merged) -> Response
-    def perform_redirects: (CookieJar jar, Client client, Request req, Response res, Options opts) -> Response
+    def perform_redirects: (RedirectCookies cookies, Client client, Request req, Response res, Options opts) -> Response
     def redirect_client: (Client client, Request request) -> Client
     def client_for_origin: (String origin) -> Client
     def options_for_origin: (String origin) -> Options
-    def load_cookies: (CookieJar jar, Request request) -> void
-    def store_cookies: (CookieJar jar, Response response) -> void
-    def apply_cookies: (CookieJar jar, Request request) -> void
+  end
+
+  class RedirectCookies
+    @origin: String
+    @jar: CookieJar
+    @own: Array[Cookie]
+
+    def initialize: (Request request) -> void
+    def store: (Response response) -> void
+    def apply: (Request request) -> void
+
+    private
+
+    def load: (Request request) -> Array[Cookie]
+    def cookies_for: (URI uri) -> Array[Cookie]
   end
 
   class Headers
@@ -1238,7 +1250,7 @@ module HTTP
     def each: () { (Cookie) -> void } -> void
            | () -> Enumerator[Cookie, void]
     def empty?: () -> bool
-    def cookies: () -> Array[Cookie]
+    def cookies: (?(String | URI) url) -> Array[Cookie]
   end
 
   class Cookie

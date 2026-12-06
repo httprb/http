@@ -197,5 +197,12 @@ class DummyServer
       res["Location"] = target
       res.cookies << SetCookie.new("from_origin", "yes", "/")
     end
+
+    get "/redirect-setting-cookie" do |req, res|
+      params = query_params(req)
+      res.status        = 302
+      res["Location"]   = params["target"]
+      res["Set-Cookie"] = params["cookie"]
+    end
   end
 end

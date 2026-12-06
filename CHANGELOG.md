@@ -47,6 +47,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- [GHSA-ghqf-g6r6-74qp]: When following redirects, cookies are now sent only
+  to the hops they belong to. 6.0.0 stripped the `Cookie` header on
+  cross-origin redirects, but the session's cookie jar wrote every cookie it
+  held back into each redirect request, with no domain, path or `Secure`
+  check. Cookies supplied by the caller (through `HTTP.cookies` or a `Cookie`
+  header) and cookies set by a redirect response were sent to whatever host
+  the redirect pointed to, and `Secure` cookies could be sent over plain
+  HTTP. Cookies supplied by the caller are now sent only to the original
+  request's origin (scheme, host and port), like `Authorization`. Cookies set
+  by responses follow their `Domain`, `Path` and `Secure` attributes.
+  ([#705])
 - [GHSA-ph5j-43wj-rccx]: Building a hash from a set of headers now takes
   linear time. `HTTP::Headers#to_h` and `#deconstruct_keys` rescanned every
   header once per distinct name, and `HTTP::Response.new` coerced the parsed
@@ -376,10 +387,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#776]: https://github.com/httprb/http/issues/776
 [#784]: https://github.com/httprb/http/issues/784
 [#785]: https://github.com/httprb/http/issues/785
+[#705]: https://github.com/httprb/http/issues/705
 [#826]: https://github.com/httprb/http/issues/826
 [#841]: https://github.com/httprb/http/pull/841
 [#865]: https://github.com/httprb/http/pull/865
 [#863]: https://github.com/httprb/http/issues/863
 
+[GHSA-ghqf-g6r6-74qp]: https://github.com/httprb/http/security/advisories/GHSA-ghqf-g6r6-74qp
 [GHSA-ph5j-43wj-rccx]: https://github.com/httprb/http/security/advisories/GHSA-ph5j-43wj-rccx
 [GHSA-r98x-p6m8-xcrv]: https://github.com/httprb/http/security/advisories/GHSA-r98x-p6m8-xcrv
