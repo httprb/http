@@ -303,11 +303,11 @@ module HTTP
 
     private
 
-    # Hash of smart values (see {#[]}), keyed by what the block returns for
-    # each wire name
+    # Hash of smart values, keyed by the block's result for each wire name
     #
-    # Groups the pile by lookup name in one pass, so building the whole Hash
-    # costs O(n) rather than one full scan of the pile per header name.
+    # Values are collapsed as {#[]} describes. Groups the pile by lookup name
+    # in one pass, so building the whole Hash costs O(n) rather than one full
+    # scan of the pile per header name.
     #
     # @yieldparam [String] wire_name
     # @return [Hash]
