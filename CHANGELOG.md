@@ -7,6 +7,54 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.0.5] - 2026-12-06
+
+### Security
+
+- [GHSA-ghqf-g6r6-74qp]: When following redirects, cookies are now sent only
+  to the hops they belong to. 6.0.0 stripped the `Cookie` header on
+  cross-origin redirects, but the session's cookie jar wrote every cookie it
+  held back into each redirect request, with no domain, path or `Secure`
+  check. Cookies supplied by the caller (through `HTTP.cookies` or a `Cookie`
+  header) and cookies set by a redirect response were sent to whatever host
+  the redirect pointed to, and `Secure` cookies could be sent over plain
+  HTTP. Cookies supplied by the caller are now sent only while the redirects
+  stay on the original request's origin (scheme, host and port), like
+  `Authorization`. Once a hop leaves that origin, they are not sent again,
+  even when a later hop comes back to it. Cookies set by responses follow
+  their `Domain`, `Path` and `Secure` attributes. ([#705])
+- As part of the same fix, a redirect from `http://` to `https://` on the same
+  host no longer carries cookies supplied by the caller, because the scheme is
+  part of the origin. Cookies set by responses still follow it. To keep
+  sending a cookie after the upgrade, request the `https://` URL directly.
+  ([#705])
+- [GHSA-ph5j-43wj-rccx]: Building a hash from a set of headers now takes
+  linear time. `HTTP::Headers#to_h` and `#deconstruct_keys` rescanned every
+  header once per distinct name, and `HTTP::Response.new` coerced the parsed
+  headers through `#to_hash`, so a response with many distinct header names
+  cost O(n²) CPU on every request, even when the caller never read the
+  headers (50,000 names took minutes). `HTTP::Headers.coerce` now copies an
+  `HTTP::Headers` directly, and `#merge!` and the cache's 304 revalidation
+  (`HTTP::Features::Caching::Entry#update_headers!`) replace headers in one
+  pass. A 304 that repeats a header now keeps all of its values instead of
+  only the last. The per-thread header name normalization cache is also
+  capped at 1,000 names and skips names longer than 64 bytes, so a server
+  sending fresh or very long header names can no longer grow a long-lived
+  client's memory without limit. Related behavior changes:
+  - `HTTP::Headers#merge!` and `HTTP::Headers.coerce` keep the source order
+    of interleaved names (`A, B, A` stays `A, B, A` rather than becoming
+    `A, A, B`). Values of the same name keep their relative order as before.
+  - Names that differ only in case (`Vary` and `vary`) keep their own wire
+    names through `#merge!` and `.coerce`, instead of all taking the last
+    spelling.
+  - `HTTP::Headers#to_h` now maps every case variant of a name to one shared
+    Array of values, so changing that Array through one key shows under the
+    others too.
+  - `HTTP::Response.new` no longer repeats the values of names that differ
+    only in case. A response with `Set-Cookie: a=1` and `set-cookie: b=2`
+    used to end up with four headers and four cookies, and n case variants
+    of one name grew to n² headers.
+
 ## [6.0.4] - 2026-07-14
 
 ### Fixed
@@ -307,6 +355,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#642]: https://github.com/httprb/http/issues/642
 [#667]: https://github.com/httprb/http/issues/667
 [#673]: https://github.com/httprb/http/issues/673
+[#705]: https://github.com/httprb/http/issues/705
 [#739]: https://github.com/httprb/http/issues/739
 [#754]: https://github.com/httprb/http/pull/754
 [#770]: https://github.com/httprb/http/issues/770
@@ -315,9 +364,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#784]: https://github.com/httprb/http/issues/784
 [#785]: https://github.com/httprb/http/issues/785
 [#826]: https://github.com/httprb/http/issues/826
-[unreleased]: https://github.com/httprb/http/compare/v6.0.4...HEAD
+[unreleased]: https://github.com/httprb/http/compare/v6.0.5...HEAD
+[6.0.5]: https://github.com/httprb/http/compare/v6.0.4...v6.0.5
 [6.0.4]: https://github.com/httprb/http/compare/v6.0.3...v6.0.4
 [6.0.3]: https://github.com/httprb/http/compare/v6.0.2...v6.0.3
 [6.0.2]: https://github.com/httprb/http/compare/v6.0.1...v6.0.2
 [6.0.1]: https://github.com/httprb/http/compare/v6.0.0...v6.0.1
 [6.0.0]: https://github.com/httprb/http/compare/v5.3.1...v6.0.0
+
+[GHSA-ghqf-g6r6-74qp]: https://github.com/httprb/http/security/advisories/GHSA-ghqf-g6r6-74qp
+[GHSA-ph5j-43wj-rccx]: https://github.com/httprb/http/security/advisories/GHSA-ph5j-43wj-rccx
