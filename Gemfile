@@ -11,7 +11,7 @@ group :development do
   gem "nokogiri", require: false
 
   # Duel requires Ruby 3.3 or later
-  gem "duel", ">= 0.3.2" if Gem::Version.new(RUBY_VERSION) >= Gem::Version.new("3.3")
+  gem "duel", ">= 0.4.0" if Gem::Version.new(RUBY_VERSION) >= Gem::Version.new("3.3")
   gem "stackprof", platforms: :mri
 end
 
