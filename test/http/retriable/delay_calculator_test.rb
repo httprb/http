@@ -142,7 +142,7 @@ class HTTPRetriableDelayCalculatorTest < Minitest::Test
 
   def test_respects_retry_after_headers_as_rfc2822_timestamp
     delay_time = rand(6...2500)
-    header_value = (Time.now.gmtime + delay_time).to_datetime.rfc2822.sub("+0000", "GMT")
+    header_value = (Time.now + delay_time).httpdate
 
     assert_in_delta delay_time, call_retry_header(header_value), 1
     assert_equal 5, call_retry_header(header_value, max_delay: 5)
@@ -150,7 +150,7 @@ class HTTPRetriableDelayCalculatorTest < Minitest::Test
 
   def test_respects_retry_after_headers_as_rfc2822_timestamp_in_the_past
     delay_time = rand(6...2500)
-    header_value = (Time.now.gmtime - delay_time).to_datetime.rfc2822.sub("+0000", "GMT")
+    header_value = (Time.now - delay_time).httpdate
 
     assert_equal 0, call_retry_header(header_value)
   end
@@ -167,7 +167,7 @@ class HTTPRetriableDelayCalculatorTest < Minitest::Test
     [
       "This is a string with a number 5 in it",
       "8 Eight is the first digit in this string",
-      "This is a string with a #{Time.now.gmtime.to_datetime.rfc2822} timestamp in it"
+      "This is a string with a #{Time.now.httpdate} timestamp in it"
     ].each do |header_value|
       assert_equal 0, call_retry_header(header_value)
     end

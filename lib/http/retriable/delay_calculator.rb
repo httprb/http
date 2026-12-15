@@ -55,7 +55,7 @@ module HTTP
         value = String(value).strip
 
         case value
-        when RFC2822_DATE_REGEX then DateTime.rfc2822(value).to_time - Time.now.utc
+        when RFC2822_DATE_REGEX then Time.rfc2822(value) - Time.now
         when /\A\d+$/           then value.to_i
         else 0
         end
