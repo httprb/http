@@ -7,18 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Security
-
-- [GHSA-r6f4-6p5w-wr8f]: A persistent session or client now opens a new
-  connection when a request's TLS settings (`ssl_context`, `ssl` or
-  `ssl_socket_class`) differ from the ones the current connection was opened
-  with. Previously they were silently ignored, so a request that required
-  certificate verification could be sent over a connection that an earlier
-  request had opened without it. The same now applies to proxy settings, which
-  were ignored in the same way. SSL contexts are compared by identity, so
-  reuse one `OpenSSL::SSL::SSLContext` across requests rather than building
-  one per request, or the connection will not be reused.
-
 ### Added
 
 - `HTTP.nodelay` (and `HTTP::Session#nodelay`) now accepts an optional boolean,
@@ -56,6 +44,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   compressed 16 KiB read could expand to roughly 16 MiB in a single chunk,
   defeating streaming as a way to bound memory use. Compressed input is now
   inflated in 4 KiB slices. ([#865])
+
+## [6.0.6] - 2026-12-20
+
+### Security
+
+- [GHSA-r6f4-6p5w-wr8f]: A persistent session or client now opens a new
+  connection when a request's TLS settings (`ssl_context`, `ssl` or
+  `ssl_socket_class`) differ from the ones the current connection was opened
+  with. Previously they were silently ignored, so a request that required
+  certificate verification could be sent over a connection that an earlier
+  request had opened without it. The same now applies to proxy settings, which
+  were ignored in the same way. SSL contexts are compared by identity, so
+  reuse one `OpenSSL::SSL::SSLContext` across requests rather than building
+  one per request, or the connection will not be reused.
 
 ## [6.0.5] - 2026-12-06
 
@@ -365,7 +367,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   body chunks are now logged as they are streamed, preserving
   `response.body.each` ([#785])
 
-[Unreleased]: https://github.com/httprb/http/compare/v6.0.5...HEAD
+[Unreleased]: https://github.com/httprb/http/compare/v6.0.6...HEAD
+[6.0.6]: https://github.com/httprb/http/compare/v6.0.5...v6.0.6
 [6.0.5]: https://github.com/httprb/http/compare/v6.0.4...v6.0.5
 [6.0.4]: https://github.com/httprb/http/compare/v6.0.3...v6.0.4
 [6.0.3]: https://github.com/httprb/http/compare/v6.0.2...v6.0.3
