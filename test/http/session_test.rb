@@ -3,6 +3,7 @@
 require "test_helper"
 
 require "support/dummy_server"
+require "support/proxy_server"
 require "support/ssl_helper"
 
 class HTTPSessionTest < Minitest::Test
@@ -10,6 +11,7 @@ class HTTPSessionTest < Minitest::Test
   run_server(:dummy) { DummyServer.new }
   run_server(:dummy2) { DummyServer.new }
   run_server(:dummy_ssl) { DummyServer.new(ssl: true) }
+  run_server(:proxy) { ProxyServer.new }
 
   def session
     @session ||= HTTP::Session.new
@@ -323,6 +325,126 @@ class HTTPSessionTest < Minitest::Test
 
     refute_same session.instance_variable_get(:@clients),
                 chained.instance_variable_get(:@clients)
+  end
+
+  # persistent connections and per-request connection settings
+
+  def unverified_context
+    OpenSSL::SSL::SSLContext.new.tap { |ctx| ctx.verify_mode = OpenSSL::SSL::VERIFY_NONE }
+  end
+
+  # Requires verification, but trusts no CA
+  def distrustful_context
+    OpenSSL::SSL::SSLContext.new.tap do |ctx|
+      ctx.set_params(verify_mode: OpenSSL::SSL::VERIFY_PEER, cert_store: OpenSSL::X509::Store.new)
+    end
+  end
+
+  def socket_id(session, **)
+    session.get("#{dummy_ssl.endpoint}/socket", **).to_s
+  end
+
+  def test_persistent_verifies_the_server_when_a_later_request_has_a_stricter_ssl_context
+    session = HTTP.persistent(dummy_ssl.endpoint)
+
+    refute_empty socket_id(session, ssl_context: unverified_context)
+    assert_raises(OpenSSL::SSL::SSLError) { socket_id(session, ssl_context: distrustful_context) }
+  ensure
+    session&.close
+  end
+
+  def test_persistent_verifies_the_server_when_a_later_request_uses_the_default_settings
+    session = HTTP.persistent(dummy_ssl.endpoint)
+
+    refute_empty socket_id(session, ssl_context: unverified_context)
+    assert_raises(OpenSSL::SSL::SSLError) { socket_id(session) }
+  ensure
+    session&.close
+  end
+
+  def test_persistent_verifies_the_server_when_a_chained_session_uses_the_default_settings
+    session = HTTP.persistent(dummy_ssl.endpoint)
+
+    refute_empty socket_id(session, ssl_context: unverified_context)
+    assert_raises(OpenSSL::SSL::SSLError) { socket_id(session.headers("X-Test" => "1")) }
+  ensure
+    session&.close
+  end
+
+  def test_persistent_verifies_the_server_when_a_later_request_has_stricter_ssl_options
+    session = HTTP.persistent(dummy_ssl.endpoint)
+    strict  = { verify_mode: OpenSSL::SSL::VERIFY_PEER, cert_store: OpenSSL::X509::Store.new }
+
+    refute_empty socket_id(session, ssl: { verify_mode: OpenSSL::SSL::VERIFY_NONE })
+    assert_raises(OpenSSL::SSL::SSLError) { socket_id(session, ssl: strict) }
+  ensure
+    session&.close
+  end
+
+  def test_persistent_verifies_the_server_when_the_ssl_options_are_changed_in_place
+    session = HTTP.persistent(dummy_ssl.endpoint)
+    ssl     = { verify_mode: OpenSSL::SSL::VERIFY_NONE }
+
+    refute_empty socket_id(session, ssl: ssl)
+    ssl[:verify_mode] = OpenSSL::SSL::VERIFY_PEER
+    assert_raises(OpenSSL::SSL::SSLError) { socket_id(session, ssl: ssl) }
+  ensure
+    session&.close
+  end
+
+  def test_persistent_reconnects_when_the_ssl_socket_class_changes
+    session = HTTP.persistent(dummy_ssl.endpoint)
+    context = SSLHelper.client_context
+    first   = socket_id(session, ssl_context: context)
+
+    refute_equal first, socket_id(session, ssl_context: context, ssl_socket_class: Class.new(OpenSSL::SSL::SSLSocket))
+  ensure
+    session&.close
+  end
+
+  def test_persistent_reuses_the_connection_for_the_same_ssl_context
+    session = HTTP.persistent(dummy_ssl.endpoint)
+    context = SSLHelper.client_context
+
+    assert_equal socket_id(session, ssl_context: context), socket_id(session, ssl_context: context)
+  ensure
+    session&.close
+  end
+
+  def test_persistent_reuses_the_connection_for_equal_ssl_options
+    session = HTTP.persistent(dummy_ssl.endpoint)
+
+    assert_equal socket_id(session, ssl: SSLHelper.client_params), socket_id(session, ssl: SSLHelper.client_params)
+  ensure
+    session&.close
+  end
+
+  def test_persistent_ignores_ssl_settings_for_plain_http
+    session = HTTP.persistent(dummy.endpoint)
+    first   = session.get("/socket", ssl_context: unverified_context).to_s
+
+    assert_equal first, session.get("/socket").to_s
+  ensure
+    session&.close
+  end
+
+  def test_persistent_keeps_an_unread_response_readable_when_reconnecting
+    session = HTTP.persistent(dummy_ssl.endpoint)
+    unread  = session.get("/", ssl_context: unverified_context)
+    session.get("/", ssl_context: SSLHelper.client_context)
+
+    assert_equal "<!doctype html>", unread.to_s
+  ensure
+    session&.close
+  end
+
+  def test_persistent_connects_through_a_proxy_given_after_a_direct_request
+    session = HTTP.persistent(dummy.endpoint)
+
+    assert_nil session.get("/").headers["X-Proxied"]
+    assert_equal "true", session.via(proxy.addr, proxy.port).get("/").headers["X-Proxied"]
+  ensure
+    session&.close
   end
 
   # base_uri

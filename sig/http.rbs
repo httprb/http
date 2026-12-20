@@ -172,7 +172,9 @@ module HTTP
     def build_response: (Request req, Options options) -> Response
     def build_wrapped_response: (Request req, Options options) -> Response
     def send_request: (Request req, Options options) -> void
-    def verify_connection!: (URI uri) -> void
+    def verify_connection!: (Request req, Options options) -> void
+    def verify_origin!: (URI uri) -> void
+    def close_incompatible_connection: (Request req, Options options) -> void
   end
 
   class Session
@@ -1144,6 +1146,7 @@ module HTTP
     @socket: untyped
     @keep_alive: bool
     @conn_expires_at: untyped
+    @settings: Array[untyped]
 
     attr_reader proxy_response_headers: Headers?
 
@@ -1158,6 +1161,8 @@ module HTTP
     def finished_request?: () -> bool
     def keep_alive?: () -> bool
     def expired?: () -> bool
+    def compatible_with?: (Request req, Options options) -> bool
+    def flush: () -> void
     def status_code: () -> Integer?
     def http_version: () -> String?
     def headers: () -> Headers
@@ -1166,7 +1171,6 @@ module HTTP
 
     def init_state: (Options options) -> void
     def check_premature_eof: (bool eof) -> void
-    def connect_socket: (Request req, Options options) -> void
     def start_tls: (Request req, Options options) -> void
     def send_proxy_connect_request: (Request req) -> void
     def handle_proxy_connect_response: () -> void
@@ -1184,6 +1188,8 @@ module HTTP
       private
 
       def flush_pending_response: () -> void
+      def connect_socket: (Request req, Options options) -> void
+      def connection_settings: (Request req, Options options) -> Array[untyped]
       def flush_or_close_response: (Response response) -> void
       def start_tls: (Request req, Options options) -> void
       def send_proxy_connect_request: (Request req) -> void

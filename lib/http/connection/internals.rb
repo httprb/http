@@ -34,6 +34,34 @@ module HTTP
         end
       end
 
+      # Connect socket and set up proxy/TLS
+      # @param (see Connection#initialize)
+      # @return [void]
+      # @api private
+      def connect_socket(req, options)
+        @settings = connection_settings(req, options)
+        @socket = options.timeout_class.new(**options.timeout_options)
+        @socket.connect(options.socket_class, req.socket_host, req.socket_port, nodelay: options.nodelay)
+
+        send_proxy_connect_request(req)
+        start_tls(req, options)
+        reset_timer
+      end
+
+      # Settings that only take effect while connecting
+      #
+      # Hashes are copied so that later changes to them are noticed.
+      #
+      # @param (see Connection#initialize)
+      # @return [Array]
+      # @api private
+      def connection_settings(req, options)
+        proxy = req.proxy.dup if req.using_proxy?
+        return [proxy] unless req.uri.https?
+
+        [proxy, options.ssl_socket_class, options.ssl_context || options.ssl.to_h.dup]
+      end
+
       # Sets up SSL context and starts TLS if needed
       # @param (see Connection#initialize)
       # @return [void]

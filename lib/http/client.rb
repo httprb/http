@@ -178,7 +178,7 @@ module HTTP
     # @api private
     def perform_exchange(req, options)
       around_request(req, options) do |request|
-        verify_connection!(request.uri)
+        verify_connection!(request, options)
         @state = :dirty
         send_request(request, options)
         build_wrapped_response(request, options)
@@ -209,14 +209,12 @@ module HTTP
       ).tap { |res| @connection.pending_response = res }
     end
 
-    # Verify our request isn't going to be made against another URI
+    # Verify the origin, and drop a connection the request can't use
     #
     # @return [void]
     # @api private
-    def verify_connection!(uri)
-      if default_options.persistent? && uri.origin != default_options.persistent
-        raise StateError, "Persistence is enabled for #{default_options.persistent}, but we got #{uri.origin}"
-      end
+    def verify_connection!(req, options)
+      verify_origin!(req.uri)
 
       # We re-create the connection object because we want to let prior requests
       # lazily load the body as long as possible, and this mimics prior functionality.
@@ -224,7 +222,32 @@ module HTTP
 
       # If we get into a bad state (eg, Timeout.timeout ensure being killed)
       # close the connection to prevent potential for mixed responses.
-      close if @state == :dirty
+      return close if @state == :dirty
+
+      close_incompatible_connection(req, options)
+    end
+
+    # Verify a persistent client isn't used for another origin
+    #
+    # @return [void]
+    # @api private
+    def verify_origin!(uri)
+      return if !default_options.persistent? || uri.origin == default_options.persistent
+
+      raise StateError, "Persistence is enabled for #{default_options.persistent}, but we got #{uri.origin}"
+    end
+
+    # Close the connection if its TLS or proxy settings don't fit the request
+    #
+    # The pending response is flushed first, so that its body stays readable.
+    #
+    # @return [void]
+    # @api private
+    def close_incompatible_connection(req, options)
+      return if @connection.nil? || @connection.compatible_with?(req, options)
+
+      @connection.flush
+      close
     end
   end
 end
