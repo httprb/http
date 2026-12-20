@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.0.6] - 2026-12-20
+
+### Security
+
+- [GHSA-r6f4-6p5w-wr8f]: A persistent session or client now opens a new
+  connection when a request's TLS settings (`ssl_context`, `ssl` or
+  `ssl_socket_class`) differ from the ones the current connection was opened
+  with. Previously they were silently ignored, so a request that required
+  certificate verification could be sent over a connection that an earlier
+  request had opened without it. The same now applies to proxy settings, which
+  were ignored in the same way. SSL contexts are compared by identity, so
+  reuse one `OpenSSL::SSL::SSLContext` across requests rather than building
+  one per request, or the connection will not be reused.
+
 ## [6.0.5] - 2026-12-06
 
 ### Security
@@ -364,7 +378,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#784]: https://github.com/httprb/http/issues/784
 [#785]: https://github.com/httprb/http/issues/785
 [#826]: https://github.com/httprb/http/issues/826
-[unreleased]: https://github.com/httprb/http/compare/v6.0.5...HEAD
+[unreleased]: https://github.com/httprb/http/compare/v6.0.6...HEAD
+[6.0.6]: https://github.com/httprb/http/compare/v6.0.5...v6.0.6
 [6.0.5]: https://github.com/httprb/http/compare/v6.0.4...v6.0.5
 [6.0.4]: https://github.com/httprb/http/compare/v6.0.3...v6.0.4
 [6.0.3]: https://github.com/httprb/http/compare/v6.0.2...v6.0.3
@@ -372,5 +387,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [6.0.1]: https://github.com/httprb/http/compare/v6.0.0...v6.0.1
 [6.0.0]: https://github.com/httprb/http/compare/v5.3.1...v6.0.0
 
+[GHSA-r6f4-6p5w-wr8f]: https://github.com/httprb/http/security/advisories/GHSA-r6f4-6p5w-wr8f
 [GHSA-ghqf-g6r6-74qp]: https://github.com/httprb/http/security/advisories/GHSA-ghqf-g6r6-74qp
 [GHSA-ph5j-43wj-rccx]: https://github.com/httprb/http/security/advisories/GHSA-ph5j-43wj-rccx
