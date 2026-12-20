@@ -101,7 +101,7 @@ module HTTP
     # @return [nil]
     # @api public
     def send_request(req)
-      flush_pending_response if @pending_response
+      flush
 
       if @pending_request
         raise StateError, "Tried to send a request while a response is pending. Make sure you read off the body."
@@ -210,6 +210,36 @@ module HTTP
       @keep_alive && !@socket.closed?
     end
 
+    # Whether the connection was opened with the settings a request asks for
+    #
+    # TLS and proxy settings only take effect while connecting, so a request
+    # that brings different ones needs a new connection. SSL contexts are
+    # compared by identity.
+    #
+    # @example
+    #   connection.compatible_with?(req, options)
+    #
+    # @param [HTTP::Request] req
+    # @param [HTTP::Options] options
+    # @return [Boolean]
+    # @api public
+    def compatible_with?(req, options)
+      @settings == connection_settings(req, options)
+    end
+
+    # Read the pending response, if any, into memory
+    #
+    # Closes the connection instead if the body exceeds {MAX_FLUSH_SIZE}.
+    #
+    # @example
+    #   connection.flush
+    #
+    # @return [void]
+    # @api public
+    def flush
+      flush_pending_response if @pending_response
+    end
+
     # Whether our connection has expired
     #
     # @example
@@ -248,18 +278,6 @@ module HTTP
 
       close
       raise ConnectionError, "response body ended prematurely"
-    end
-
-    # Connect socket and set up proxy/TLS
-    # @return [void]
-    # @api private
-    def connect_socket(req, options)
-      @socket = options.timeout_class.new(**options.timeout_options)
-      @socket.connect(options.socket_class, req.socket_host, req.socket_port, nodelay: options.nodelay)
-
-      send_proxy_connect_request(req)
-      start_tls(req, options)
-      reset_timer
     end
   end
 end

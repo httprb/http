@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- [GHSA-r6f4-6p5w-wr8f]: A persistent session or client now opens a new
+  connection when a request's TLS settings (`ssl_context`, `ssl` or
+  `ssl_socket_class`) differ from the ones the current connection was opened
+  with. Previously they were silently ignored, so a request that required
+  certificate verification could be sent over a connection that an earlier
+  request had opened without it. The same now applies to proxy settings, which
+  were ignored in the same way. SSL contexts are compared by identity, so
+  reuse one `OpenSSL::SSL::SSLContext` across requests rather than building
+  one per request, or the connection will not be reused.
+
 ### Added
 
 - `HTTP.nodelay` (and `HTTP::Session#nodelay`) now accepts an optional boolean,
@@ -402,6 +414,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#865]: https://github.com/httprb/http/pull/865
 [#863]: https://github.com/httprb/http/issues/863
 
+[GHSA-r6f4-6p5w-wr8f]: https://github.com/httprb/http/security/advisories/GHSA-r6f4-6p5w-wr8f
 [GHSA-ghqf-g6r6-74qp]: https://github.com/httprb/http/security/advisories/GHSA-ghqf-g6r6-74qp
 [GHSA-ph5j-43wj-rccx]: https://github.com/httprb/http/security/advisories/GHSA-ph5j-43wj-rccx
 [GHSA-r98x-p6m8-xcrv]: https://github.com/httprb/http/security/advisories/GHSA-r98x-p6m8-xcrv

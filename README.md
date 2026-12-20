@@ -176,6 +176,10 @@ pool = ConnectionPool.new(size: 5) { HTTP.persistent("https://example.com") }
 pool.with { |http| http.get("/path") }
 ```
 
+TLS and proxy settings apply to a connection as a whole, so a request whose
+settings differ from those of the open connection gets a new one. To keep
+reusing the connection, pass the same `ssl_context` object each time.
+
 Cross-origin redirects are handled transparently — the session opens a separate
 persistent connection for each origin encountered during a redirect chain:
 
