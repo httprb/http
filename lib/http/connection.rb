@@ -224,7 +224,7 @@ module HTTP
     # @return [Boolean]
     # @api public
     def compatible_with?(req, options)
-      @settings == connection_settings(req, options)
+      settings_match?(req, options)
     end
 
     # Read the pending response, if any, into memory

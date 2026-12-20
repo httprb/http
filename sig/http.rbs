@@ -1159,7 +1159,9 @@ module HTTP
     @socket: untyped
     @keep_alive: bool
     @conn_expires_at: untyped
-    @settings: Array[untyped]
+    @proxy_settings: Hash[Symbol, untyped]?
+    @tls_settings: (OpenSSL::SSL::SSLContext | Hash[Symbol, untyped])?
+    @ssl_socket_class: untyped
 
     attr_reader proxy_response_headers: Headers?
 
@@ -1202,7 +1204,10 @@ module HTTP
 
       def flush_pending_response: () -> void
       def connect_socket: (Request req, Options options) -> void
-      def connection_settings: (Request req, Options options) -> Array[untyped]
+      def remember_settings: (Request req, Options options) -> void
+      def settings_match?: (Request req, Options options) -> bool
+      def tls_settings: (Request req, Options options) -> (OpenSSL::SSL::SSLContext | Hash[Symbol, untyped])?
+      def settings_copy: (Hash[Symbol, untyped]? settings) -> Hash[Symbol, untyped]?
       def flush_or_close_response: (Response response) -> void
       def start_tls: (Request req, Options options) -> void
       def send_proxy_connect_request: (Request req) -> void

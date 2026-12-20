@@ -39,7 +39,7 @@ module HTTP
       # @return [void]
       # @api private
       def connect_socket(req, options)
-        @settings = connection_settings(req, options)
+        remember_settings(req, options)
         @socket = options.timeout_class.new(**options.timeout_options)
         @socket.connect(options.socket_class, req.socket_host, req.socket_port, nodelay: options.nodelay)
 
@@ -48,18 +48,45 @@ module HTTP
         reset_timer
       end
 
-      # Settings that only take effect while connecting
-      #
-      # Hashes are copied so that later changes to them are noticed.
+      # Remember the settings that only take effect while connecting
       #
       # @param (see Connection#initialize)
-      # @return [Array]
+      # @return [void]
       # @api private
-      def connection_settings(req, options)
-        proxy = req.proxy.dup if req.using_proxy?
-        return [proxy] unless req.uri.https?
+      def remember_settings(req, options)
+        @proxy_settings   = settings_copy(req.proxy)
+        @tls_settings     = tls_settings(req, options)
+        @ssl_socket_class = options.ssl_socket_class
+      end
 
-        [proxy, options.ssl_socket_class, options.ssl_context || options.ssl.to_h.dup]
+      # Whether the request's settings match the remembered ones
+      #
+      # @param (see Connection#initialize)
+      # @return [Boolean]
+      # @api private
+      def settings_match?(req, options)
+        @proxy_settings == settings_copy(req.proxy) && @tls_settings == tls_settings(req, options) &&
+          @ssl_socket_class.equal?(options.ssl_socket_class)
+      end
+
+      # The TLS settings a request connects with, or nil for plain HTTP
+      #
+      # @param (see Connection#initialize)
+      # @return [OpenSSL::SSL::SSLContext, Hash, nil]
+      # @api private
+      def tls_settings(req, options)
+        options.ssl_context || settings_copy(options.ssl) if req.uri.https?
+      end
+
+      # A copy of a settings Hash, so that later changes to it are noticed
+      #
+      # An empty or missing Hash gives nil, without allocating.
+      #
+      # @param [Hash, nil] settings
+      # @return [Hash, nil]
+      # @api private
+      def settings_copy(settings)
+        settings.dup unless settings.nil? || settings.empty?
       end
 
       # Sets up SSL context and starts TLS if needed
