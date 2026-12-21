@@ -96,4 +96,33 @@ class HTTPResponseInflaterTest < Minitest::Test
 
     assert_equal data, parts.join
   end
+
+  def test_raises_once_the_inflated_body_exceeds_max_size
+    data = "\0" * (8 * 1_024 * 1_024)
+    inflater = HTTP::Response::Inflater.new(connection_for([gzip(data)]), max_size: 1_024 * 1_024)
+
+    err = assert_raises(HTTP::BodyTooLargeError) { read_all(inflater) }
+    assert_includes err.message, "1048576 bytes"
+  end
+
+  def test_inflates_a_body_exactly_at_max_size
+    data = Random.new(7).bytes(10_000)
+    inflater = HTTP::Response::Inflater.new(connection_for([gzip(data)]), max_size: data.bytesize)
+
+    assert_equal data, read_all(inflater).join
+  end
+
+  def test_raises_for_a_body_one_byte_over_max_size
+    data = Random.new(7).bytes(10_000)
+    inflater = HTTP::Response::Inflater.new(connection_for([gzip(data)]), max_size: data.bytesize - 1)
+
+    assert_raises(HTTP::BodyTooLargeError) { read_all(inflater) }
+  end
+
+  def test_has_no_size_limit_by_default
+    data = "\0" * (8 * 1_024 * 1_024)
+    inflater = HTTP::Response::Inflater.new(connection_for([gzip(data)]))
+
+    assert_equal data.bytesize, read_all(inflater).sum(&:bytesize)
+  end
 end

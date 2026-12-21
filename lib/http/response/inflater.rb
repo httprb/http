@@ -28,13 +28,17 @@ module HTTP
       # Create a new Inflater wrapping a connection
       #
       # @example
-      #   Inflater.new(connection)
+      #   Inflater.new(connection, max_size: 10 * 1024 * 1024)
       #
       # @param connection [HTTP::Connection] the connection to inflate
+      # @param max_size [Integer, nil] largest inflated size in bytes, or
+      #   nil for no limit
       # @return [Inflater]
       # @api public
-      def initialize(connection)
+      def initialize(connection, max_size: nil)
         @connection = connection
+        @max_size   = max_size
+        @inflated   = 0
         @input      = ""
         @offset     = 0
       end
@@ -51,12 +55,13 @@ module HTTP
       #
       # @return [String]
       # @raise [EOFError] when no more data left
+      # @raise [HTTP::BodyTooLargeError] when the inflated body exceeds max_size
       # @api public
       def readpartial(*)
         loop do
           fill_input(*) if @offset >= @input.bytesize
           output = zstream.inflate(next_slice)
-          return output unless output.empty?
+          return count(output) unless output.empty?
         end
       rescue EOFError
         close_zstream
@@ -64,6 +69,18 @@ module HTTP
       end
 
       private
+
+      # Add output to the inflated total, enforcing max_size
+      # @return [String] the output
+      # @api private
+      def count(output)
+        @inflated += output.bytesize
+        max_size = @max_size
+        return output unless max_size && @inflated > max_size
+
+        zstream.close
+        raise BodyTooLargeError, "inflated response body exceeds #{@max_size} bytes"
+      end
 
       # Flush and close the zlib stream once the connection is exhausted
       # @return [void]
