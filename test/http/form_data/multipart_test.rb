@@ -300,4 +300,52 @@ class FormDataMultipartTest < Minitest::Test
 
     assert_includes body, "v\r\n--b--"
   end
+
+  def test_rejects_a_part_content_type_with_crlf
+    part = HTTP::FormData::Part.new("x", content_type: "text/plain\r\nX-Evil: 1")
+
+    err = assert_raises(HTTP::FormData::Error) { HTTP::FormData::Multipart.new({ a: part }) }
+    assert_equal "Invalid part content type: #{"text/plain\r\nX-Evil: 1".inspect}", err.message
+  end
+
+  def test_rejects_a_part_content_type_with_a_bare_lf
+    part = HTTP::FormData::Part.new("x", content_type: "text/plain\nX-Evil: 1")
+
+    assert_raises(HTTP::FormData::Error) { HTTP::FormData::Multipart.new({ a: part }) }
+  end
+
+  def test_rejects_a_part_content_type_with_a_bare_cr
+    part = HTTP::FormData::Part.new("x", content_type: "text/plain\rX-Evil: 1")
+
+    assert_raises(HTTP::FormData::Error) { HTTP::FormData::Multipart.new({ a: part }) }
+  end
+
+  def test_rejects_a_file_content_type_with_crlf
+    file = HTTP::FormData::File.new(StringIO.new("x"), content_type: "text/plain\r\n\r\ninjected")
+
+    assert_raises(HTTP::FormData::Error) { HTTP::FormData::Multipart.new({ a: file }) }
+  end
+
+  def test_accepts_a_content_type_that_is_not_a_string
+    type = Object.new
+    def type.to_s = "text/plain"
+    part = HTTP::FormData::Part.new("x", content_type: type)
+
+    assert_includes HTTP::FormData::Multipart.new({ a: part }).to_s, "Content-Type: text/plain\r\n"
+  end
+
+  def test_rejects_a_boundary_with_crlf
+    err = assert_raises(HTTP::FormData::Error) do
+      HTTP::FormData::Multipart.new({ a: "b" }, boundary: "abc\r\nX-Evil: 1")
+    end
+    assert_equal "Invalid boundary: #{"abc\r\nX-Evil: 1".inspect}", err.message
+  end
+
+  def test_rejects_a_boundary_with_a_bare_lf
+    assert_raises(HTTP::FormData::Error) { HTTP::FormData::Multipart.new({ a: "b" }, boundary: "abc\n") }
+  end
+
+  def test_rejects_a_boundary_with_a_bare_cr
+    assert_raises(HTTP::FormData::Error) { HTTP::FormData::Multipart.new({ a: "b" }, boundary: "abc\r") }
+  end
 end

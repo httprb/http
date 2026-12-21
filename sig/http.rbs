@@ -1436,6 +1436,9 @@ module HTTP
         # Builds the MIME header for this part
         def header: () -> String
 
+        # Returns the part's content type, refusing line breaks
+        def content_type: () -> String
+
         # Builds Content-Disposition parameters string
         def parameters: () -> String
       end
