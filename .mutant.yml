@@ -61,7 +61,6 @@ matcher:
     - "HTTP::Request#stream"
     - "HTTP::Request#using_authenticated_proxy?"
     - "HTTP::Request#using_proxy?"
-    - "HTTP::Request#validate_method_and_scheme!"
     - "HTTP::Request::Builder#build"
     - "HTTP::Request::Builder#make_form_data"
     - "HTTP::Request::Builder#make_request_uri"

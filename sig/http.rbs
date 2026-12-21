@@ -888,7 +888,7 @@ module HTTP
     def prepare_body: (untyped body) -> Request::Body
     def prepare_headers: (untyped headers) -> Headers
     def parse_uri!: (String | URI uri) -> void
-    def validate_method_and_scheme!: () -> void
+    def validate_method_and_uri!: () -> void
 
     module Proxy : _ProxyHost
       interface _ProxyHost

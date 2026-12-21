@@ -162,7 +162,7 @@ module HTTP
       @uri_normalizer = uri_normalizer || HTTP::URI::NORMALIZER
       @verb = verb.to_s.downcase.to_sym
       parse_uri!(uri)
-      validate_method_and_scheme!
+      validate_method_and_uri!
 
       @proxy   = proxy
       @version = version
@@ -326,11 +326,7 @@ module HTTP
     # @return [String]
     # @api private
     def default_host_header_value
-      value = PORTS[@scheme] == port ? host : "#{host}:#{port}"
-
-      raise RequestError, "Invalid host: #{value.inspect}" if value.match?(/\s/)
-
-      value
+      PORTS[@scheme] == port ? host : "#{host}:#{port}"
     end
 
     # Parse and normalize the URI, setting scheme
@@ -344,13 +340,18 @@ module HTTP
       @scheme = String(@uri.scheme).downcase.to_sym if @uri.scheme
     end
 
-    # Validate HTTP method and URI scheme
+    # Validate HTTP method, URI scheme and URI host
+    #
+    # The host is written into the request line when connecting through a
+    # proxy, so it is checked even when the caller supplies a Host header.
+    #
     # @return [void]
     # @api private
-    def validate_method_and_scheme!
+    def validate_method_and_uri!
       raise(UnsupportedMethodError, "unknown method: #{verb}") unless METHODS.include?(@verb)
-      raise(HTTP::URI::InvalidError, "invalid URI: #{@uri}") unless @scheme
+      raise(URI::InvalidError, "invalid URI: #{@uri}") unless @scheme
       raise(UnsupportedSchemeError, "unknown scheme: #{scheme}") unless SCHEMES.include?(@scheme)
+      raise(RequestError, "Invalid host: #{host.inspect}") unless host&.match?(/\A\S+\z/)
     end
 
     # Coerce input into a Body object
