@@ -35,6 +35,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   from the same client with other credentials. Entries keep a SHA-256 digest
   of each selecting header in the new `Entry#secondary_key`, never the value
   itself.
+- [GHSA-q3w3-fq3x-rhmc]: `HTTP.retriable` now waits at most 60 seconds
+  between retries by default, including when the server's `Retry-After`
+  header asks for longer. Previously `max_delay` defaulted to `Float::MAX`, so
+  a server could make the client sleep without limit. Pass `max_delay:` to
+  wait longer, or `Float::INFINITY` for the old behavior.
+- [GHSA-q3w3-fq3x-rhmc]: A `Retry-After` date that matches the expected
+  format but can't be parsed, such as one with a day of `0`, now counts as no
+  delay. Previously it raised `ArgumentError` out of the retry loop.
 
 ### Added
 
@@ -447,6 +455,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#863]: https://github.com/httprb/http/issues/863
 
 [GHSA-8wcq-jcmr-x237]: https://github.com/httprb/http/security/advisories/GHSA-8wcq-jcmr-x237
+[GHSA-q3w3-fq3x-rhmc]: https://github.com/httprb/http/security/advisories/GHSA-q3w3-fq3x-rhmc
 [GHSA-r6f4-6p5w-wr8f]: https://github.com/httprb/http/security/advisories/GHSA-r6f4-6p5w-wr8f
 [GHSA-ghqf-g6r6-74qp]: https://github.com/httprb/http/security/advisories/GHSA-ghqf-g6r6-74qp
 [GHSA-ph5j-43wj-rccx]: https://github.com/httprb/http/security/advisories/GHSA-ph5j-43wj-rccx

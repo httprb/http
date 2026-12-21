@@ -1654,6 +1654,7 @@ module HTTP
     end
 
     class DelayCalculator
+      DEFAULT_MAX_DELAY: Integer
       RFC2822_DATE_REGEX: Regexp
 
       @max_delay: Float
