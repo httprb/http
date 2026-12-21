@@ -61,6 +61,10 @@ module HTTP
 
     # Follows redirects until non-redirect response found
     #
+    # Yields each redirect request, and whether any hop so far has left the
+    # original request's origin (scheme, host and port). Once one has, it
+    # stays true even when a later hop comes back to the origin.
+    #
     # @example
     #   redirector.perform(request, response) { |req| client.perform(req) }
     #
@@ -69,9 +73,11 @@ module HTTP
     # @api public
     # @return [HTTP::Response]
     def perform(request, response, &)
-      @request  = request
-      @response = response
-      @visited  = []
+      @request     = request
+      @response    = response
+      @visited     = []
+      @origin      = request.uri.origin
+      @left_origin = false
 
       follow_redirects(&) while REDIRECT_CODES.include?(@response.code)
 
@@ -93,8 +99,9 @@ module HTTP
       @response.flush
 
       @request = redirect_to(redirect_uri)
+      @left_origin ||= !@origin.eql?(@request.uri.origin)
       @on_redirect&.call @response, @request
-      @response = yield @request
+      @response = yield @request, @left_origin
     end
 
     # Extracts the redirect URI from the Location header

@@ -60,8 +60,8 @@ module HTTP
       res     = perform(req, opts)
       return res unless opts.follow
 
-      Redirector.new(**opts.follow).perform(req, res) do |request|
-        perform(builder.wrap(request), opts)
+      Redirector.new(**opts.follow).perform(req, res) do |request, left_origin|
+        perform(builder.wrap(request), opts.for_redirect(left_origin))
       end
     end
 

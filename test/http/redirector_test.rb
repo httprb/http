@@ -90,6 +90,52 @@ class HTTPRedirectorTest < Minitest::Test
     assert_equal "foo", res.to_s
   end
 
+  def test_perform_yields_whether_the_redirects_left_the_origin
+    req = HTTP::Request.new(verb: :head, uri: "http://example.com")
+    hops = [
+      redirect_response(301, "http://example.com/1"),
+      redirect_response(301, "http://other.example/2"),
+      redirect_response(301, "http://example.com/3"),
+      simple_response(200)
+    ]
+    left = []
+
+    HTTP::Redirector.new.perform(req, hops.shift) do |_request, left_origin|
+      left << left_origin
+      hops.shift
+    end
+
+    assert_equal [false, true, true], left
+  end
+
+  def test_perform_starts_each_call_on_the_origin
+    redirector = HTTP::Redirector.new
+    away = [redirect_response(301, "http://other.example/1"), simple_response(200)]
+    redirector.perform(HTTP::Request.new(verb: :head, uri: "http://example.com"), away.shift) { away.shift }
+
+    home = [redirect_response(301, "http://example.com/1"), simple_response(200)]
+    left = []
+    redirector.perform(HTTP::Request.new(verb: :head, uri: "http://example.com"), home.shift) do |_request, left_origin|
+      left << left_origin
+      home.shift
+    end
+
+    assert_equal [false], left
+  end
+
+  def test_perform_treats_a_scheme_change_as_leaving_the_origin
+    req = HTTP::Request.new(verb: :head, uri: "http://example.com")
+    hops = [redirect_response(301, "https://example.com/1"), simple_response(200)]
+    left = []
+
+    HTTP::Redirector.new.perform(req, hops.shift) do |_request, left_origin|
+      left << left_origin
+      hops.shift
+    end
+
+    assert_equal [true], left
+  end
+
   def test_perform_concatenates_multiple_location_headers
     redirector = HTTP::Redirector.new
     req     = HTTP::Request.new verb: :head, uri: "http://example.com"

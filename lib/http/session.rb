@@ -187,11 +187,11 @@ module HTTP
     def perform_redirects(cookies, client, req, res, opts)
       builder = Request::Builder.new(opts)
       follow = opts.follow || {} #: Hash[untyped, untyped]
-      Redirector.new(**follow).perform(req, res) do |redirect_req|
+      Redirector.new(**follow).perform(req, res) do |redirect_req, left_origin|
         wrapped = builder.wrap(redirect_req)
         cookies.apply(wrapped)
         cookies.apply(redirect_req)
-        response = redirect_client(client, wrapped).perform(wrapped, opts)
+        response = redirect_client(client, wrapped).perform(wrapped, opts.for_redirect(left_origin))
         cookies.store(response)
         response
       end

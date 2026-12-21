@@ -537,6 +537,38 @@ class HTTPSessionTest < Minitest::Test
     "#{base}/redirect-setting-cookie?#{URI.encode_www_form(target: target, cookie: cookie)}"
   end
 
+  def test_digest_auth_does_not_answer_a_challenge_from_a_different_host
+    response = HTTP.digest_auth(user: "admin", pass: "secret").follow
+                   .get(redirect_to(trusted_endpoint, "#{dummy.endpoint}/digest-challenge"))
+
+    assert_equal 401, response.status.code
+  end
+
+  def test_digest_auth_does_not_answer_a_challenge_from_a_different_host_in_a_persistent_session
+    session = HTTP.persistent(trusted_endpoint).digest_auth(user: "admin", pass: "secret").follow
+    response = session.get(redirect_to(trusted_endpoint, "#{dummy.endpoint}/digest-challenge"))
+
+    assert_equal 401, response.status.code
+  ensure
+    session&.close
+  end
+
+  def test_digest_auth_does_not_answer_a_challenge_after_redirects_return_to_the_origin
+    back = "#{trusted_endpoint}/digest-challenge"
+    response = HTTP.digest_auth(user: "admin", pass: "secret").follow
+                   .get(redirect_to(trusted_endpoint, redirect_to(dummy.endpoint, back)))
+
+    assert_equal 401, response.status.code
+  end
+
+  def test_digest_auth_answers_a_challenge_after_a_same_origin_redirect
+    response = HTTP.digest_auth(user: "admin", pass: "secret").follow
+                   .get(redirect_to(trusted_endpoint, "#{trusted_endpoint}/digest-challenge"))
+
+    assert_equal 200, response.status.code
+    assert_match(/\ADigest username="admin"/, response.to_s)
+  end
+
   def test_cookie_scoping_does_not_send_caller_cookies_to_a_different_host
     response = HTTP.cookies(session: "secret").follow
                    .get(redirect_to(trusted_endpoint, other_host_echo))
