@@ -428,6 +428,11 @@ module HTTP
     class AutoInflate < Feature
       SUPPORTED_ENCODING: Set[String]
 
+      @max_size: Integer?
+
+      attr_reader max_size: Integer?
+
+      def initialize: (?max_size: Integer?) -> void
       def wrap_response: (Response response) -> Response
       def stream_for: (Connection? connection, ?encoding: Encoding) -> Response::Body
 
@@ -1079,16 +1084,19 @@ module HTTP
       INPUT_SLICE_SIZE: Integer
 
       @zstream: Zlib::Inflate?
+      @max_size: Integer?
+      @inflated: Integer
       @input: String
       @offset: Integer
 
       attr_reader connection: untyped
 
-      def initialize: (untyped connection) -> void
+      def initialize: (untyped connection, ?max_size: Integer?) -> void
       def readpartial: (?Integer size, ?String? outbuf) -> String
 
       private
 
+      def count: (String output) -> String
       def close_zstream: () -> void
       def fill_input: (?Integer size, ?String? outbuf) -> void
       def next_slice: () -> String
@@ -1521,6 +1529,9 @@ module HTTP
   end
 
   class ParseError < ResponseError
+  end
+
+  class BodyTooLargeError < ResponseError
   end
 
   class UnsupportedMimeTypeError < Error

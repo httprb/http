@@ -43,6 +43,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [GHSA-q3w3-fq3x-rhmc]: A `Retry-After` date that matches the expected
   format but can't be parsed, such as one with a day of `0`, now counts as no
   delay. Previously it raised `ArgumentError` out of the retry loop.
+- [GHSA-q3w3-fq3x-rhmc]: The `auto_inflate` feature now takes a `max_size:`
+  option, in bytes. Reading an inflated body past it raises the new
+  `HTTP::BodyTooLargeError`. A small compressed body can inflate to gigabytes,
+  so set it when the server isn't trusted, for example
+  `HTTP.use(auto_inflate: { max_size: 10 * 1024 * 1024 })`. It has no limit
+  by default.
 
 ### Added
 
