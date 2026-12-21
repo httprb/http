@@ -254,6 +254,43 @@ class HTTPRequestBuilderTest < Minitest::Test
     assert_equal "/path", req.uri.path
   end
 
+  def test_build_with_persistent_and_userinfo_like_input_does_not_override_host
+    builder = build_builder(persistent: "https://api.example.com")
+    req = builder.build(:get, "@evil.com/x")
+
+    assert_equal "https://api.example.com", req.uri.origin
+    assert_equal "/@evil.com/x", req.uri.path
+  end
+
+  def test_build_with_persistent_and_host_suffix_input_does_not_override_host
+    builder = build_builder(persistent: "https://api.example.com")
+    req = builder.build(:get, ".evil.com/x")
+
+    assert_equal "https://api.example.com", req.uri.origin
+    assert_equal "/.evil.com/x", req.uri.path
+  end
+
+  def test_build_with_persistent_and_port_like_input_does_not_override_port
+    builder = build_builder(persistent: "https://api.example.com")
+    req = builder.build(:get, ":8443/x")
+
+    assert_equal "https://api.example.com", req.uri.origin
+  end
+
+  def test_build_with_persistent_and_path_without_leading_slash_adds_one
+    builder = build_builder(persistent: "http://example.com")
+    req = builder.build(:get, "users/me")
+
+    assert_equal "http://example.com/users/me", req.uri.to_s
+  end
+
+  def test_build_with_persistent_and_query_only_input_keeps_the_query
+    builder = build_builder(persistent: "http://example.com")
+    req = builder.build(:get, "?q=1")
+
+    assert_equal "http://example.com/?q=1", req.uri.to_s
+  end
+
   def test_build_with_persistent_does_not_prepend_when_not_persistent
     non_persistent_opts = HTTP::Options.new
     b = HTTP::Request::Builder.new(non_persistent_opts)
