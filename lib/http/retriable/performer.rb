@@ -31,12 +31,14 @@ module HTTP
       # @param [Array<Exception>] exceptions exception classes to retry
       # @param [Array<#to_i>, nil] retry_statuses status codes to retry
       # @param [#call] on_retry callback invoked on each retry
-      # @param [#to_f] max_delay maximum delay between retries
+      # @param [#to_f] max_delay maximum delay between retries in seconds,
+      #   60 by default. It also caps the server's Retry-After header.
       # @param [#call, nil] should_retry custom retry predicate
       # @api private
       # @return [HTTP::Retriable::Performer]
       def initialize(tries: 5, delay: nil, exceptions: RETRIABLE_ERRORS, retry_statuses: nil,
-                     on_retry: ->(*_args) {}, max_delay: Float::MAX, should_retry: nil)
+                     on_retry: ->(*_args) {}, max_delay: DelayCalculator::DEFAULT_MAX_DELAY,
+                     should_retry: nil)
         @exception_classes = exceptions
         @retry_statuses = retry_statuses
         @tries = tries.to_i

@@ -131,8 +131,33 @@ class HTTPRetriableDelayCalculatorTest < Minitest::Test
     delay_time = rand(6...2500)
     header_value = delay_time.to_s
 
-    assert_equal delay_time, call_retry_header(header_value)
+    assert_equal delay_time, call_retry_header(header_value, max_delay: 3000)
     assert_equal 5, call_retry_header(header_value, max_delay: 5)
+  end
+
+  def test_caps_retry_after_at_60_seconds_by_default
+    assert_in_delta 60.0, call_retry_header("86400")
+    assert_in_delta 60.0, call_retry_header((Time.now + 86_400).httpdate)
+  end
+
+  def test_keeps_retry_after_below_the_default_cap
+    assert_in_delta 59.0, call_retry_header("59")
+  end
+
+  def test_caps_the_fixed_delay_at_60_seconds_by_default
+    assert_in_delta 60.0, call_delay(1, delay: 120)
+  end
+
+  def test_allows_an_unlimited_max_delay
+    assert_in_delta 86_400.0, call_retry_header("86400", max_delay: Float::INFINITY)
+  end
+
+  def test_treats_a_retry_after_date_with_day_zero_as_no_delay
+    assert_equal 0, call_retry_header("Mon, 0 Jan 2026 00:00:00 GMT")
+  end
+
+  def test_treats_a_retry_after_date_with_an_impossible_day_as_no_delay
+    assert_equal 0, call_retry_header("Mon, 31 Feb 2020 00:00:00 GMT")
   end
 
   def test_respects_retry_after_headers_as_integer_with_whitespace
@@ -144,7 +169,7 @@ class HTTPRetriableDelayCalculatorTest < Minitest::Test
     delay_time = rand(6...2500)
     header_value = (Time.now.gmtime + delay_time).to_datetime.rfc2822.sub("+0000", "GMT")
 
-    assert_in_delta delay_time, call_retry_header(header_value), 1
+    assert_in_delta delay_time, call_retry_header(header_value, max_delay: 3000), 1
     assert_equal 5, call_retry_header(header_value, max_delay: 5)
   end
 

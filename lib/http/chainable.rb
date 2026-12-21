@@ -344,6 +344,9 @@ module HTTP
     #   # Retry max 3 times with geometrically progressed delay between retries
     #   HTTP.retriable(tries: 3, delay: proc { |i| 1 + i*i }).get(url)
     #
+    #   # Wait up to 5 minutes between retries, including for Retry-After
+    #   HTTP.retriable(retry_statuses: [429], max_delay: 300).get(url)
+    #
     # @param (see Performer#initialize)
     # @return [HTTP::Session]
     # @api public
