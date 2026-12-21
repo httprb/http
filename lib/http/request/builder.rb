@@ -86,7 +86,7 @@ module HTTP
         if @options.base_uri? && uri !~ HTTP_OR_HTTPS_RE
           uri = resolve_against_base(uri)
         elsif @options.persistent? && uri !~ HTTP_OR_HTTPS_RE
-          uri = "#{@options.persistent}#{uri}"
+          uri = "#{@options.persistent}#{path_reference(uri)}"
         end
 
         uri = HTTP::URI.parse uri
@@ -119,6 +119,20 @@ module HTTP
         return uri unless uri.start_with?("//")
 
         "./#{uri}"
+      end
+
+      # Make input appended to the persistent origin start with a path
+      #
+      # The persistent origin has no trailing slash, so input such as
+      # "@evil.com/" or ".evil.com/" would otherwise extend its authority
+      # and send the request to another host. Prepending "/" keeps that
+      # input in the path.
+      #
+      # @param uri [String] the input URI
+      # @return [String] uri unchanged, or "/" + uri when it starts otherwise
+      # @api private
+      def path_reference(uri)
+        uri.start_with?("/") ? uri : "/#{uri}"
       end
 
       # Resolve a relative URI against the configured base URI

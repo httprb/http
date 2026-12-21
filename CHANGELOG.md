@@ -17,6 +17,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the host a redirect pointed to could get a digest response computed from
   the caller's password. `HTTP::Redirector#perform` now also yields whether
   the redirects have left the origin.
+- [GHSA-8wcq-jcmr-x237]: A persistent client or session now prefixes input
+  that doesn't start with `/` with `/` before appending it to the persistent
+  origin. Previously input such as `@evil.com/x` or `.evil.com/x` extended
+  the origin's authority, and a persistent session sent the request, with its
+  headers, to that host.
 
 ### Added
 
