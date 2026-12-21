@@ -49,6 +49,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   so set it when the server isn't trusted, for example
   `HTTP.use(auto_inflate: { max_size: 10 * 1024 * 1024 })`. It has no limit
   by default.
+- [GHSA-q3w3-fq3x-rhmc]: A multipart part whose content type contains a CR
+  or LF, or a custom multipart `boundary:` that does, now raises
+  `HTTP::FormData::Error`. Previously the line break was written into the
+  request body, where it could add headers to the part.
 
 ### Added
 
