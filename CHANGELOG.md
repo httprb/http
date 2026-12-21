@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- [GHSA-8wcq-jcmr-x237]: The `digest_auth` feature no longer answers a
+  Digest challenge from a host that a redirect led to. Once a redirect leaves
+  the original request's origin (scheme, host and port), later hops run
+  without the feature, even when a later hop comes back to the origin, the
+  same rule that applies to `Authorization` and caller cookies. Previously
+  the host a redirect pointed to could get a digest response computed from
+  the caller's password. `HTTP::Redirector#perform` now also yields whether
+  the redirects have left the origin.
+
 ### Added
 
 - `HTTP.nodelay` (and `HTTP::Session#nodelay`) now accepts an optional boolean,
@@ -417,6 +428,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#865]: https://github.com/httprb/http/pull/865
 [#863]: https://github.com/httprb/http/issues/863
 
+[GHSA-8wcq-jcmr-x237]: https://github.com/httprb/http/security/advisories/GHSA-8wcq-jcmr-x237
 [GHSA-r6f4-6p5w-wr8f]: https://github.com/httprb/http/security/advisories/GHSA-r6f4-6p5w-wr8f
 [GHSA-ghqf-g6r6-74qp]: https://github.com/httprb/http/security/advisories/GHSA-ghqf-g6r6-74qp
 [GHSA-ph5j-43wj-rccx]: https://github.com/httprb/http/security/advisories/GHSA-ph5j-43wj-rccx

@@ -198,6 +198,25 @@ module HTTP
       dupped
     end
 
+    # Options for a redirect hop
+    #
+    # Once a redirect has left the original request's origin, the caller's
+    # credentials are not sent again. {Request#redirect} strips the
+    # Authorization header, and this drops the digest_auth feature so it
+    # doesn't answer a Digest challenge from another host with them.
+    #
+    # @example
+    #   opts.for_redirect(true)
+    #
+    # @param left_origin [Boolean] whether the redirects left the origin
+    # @return [HTTP::Options]
+    # @api private
+    def for_redirect(left_origin)
+      return self unless left_origin && features.key?(:digest_auth)
+
+      dup { |opts| opts.features = features.except(:digest_auth) }
+    end
+
     # Returns a feature by name
     #
     # @example

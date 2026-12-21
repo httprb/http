@@ -265,6 +265,29 @@ class HTTPOptionsTest < Minitest::Test
     assert_instance_of HTTP::Features::AutoInflate, opts_with.feature(:auto_inflate)
   end
 
+  # #for_redirect
+
+  def test_for_redirect_drops_digest_auth_once_the_redirects_left_the_origin
+    opts = HTTP::Options.new.with_features([:auto_inflate, { digest_auth: { user: "u", pass: "p" } }])
+    hop = opts.for_redirect(true)
+
+    assert_nil hop.feature(:digest_auth)
+    assert_same opts.feature(:auto_inflate), hop.feature(:auto_inflate)
+    refute_nil opts.feature(:digest_auth)
+  end
+
+  def test_for_redirect_keeps_the_same_options_while_on_the_origin
+    opts = HTTP::Options.new.with_features([{ digest_auth: { user: "u", pass: "p" } }])
+
+    assert_same opts, opts.for_redirect(false)
+  end
+
+  def test_for_redirect_keeps_the_same_options_without_digest_auth
+    opts = HTTP::Options.new.with_features([:auto_inflate])
+
+    assert_same opts, opts.for_redirect(true)
+  end
+
   # #with_follow
 
   def test_with_follow_sets_follow_to_empty_hash_when_true
