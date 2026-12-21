@@ -22,6 +22,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   origin. Previously input such as `@evil.com/x` or `.evil.com/x` extended
   the origin's authority, and a persistent session sent the request, with its
   headers, to that host.
+- [GHSA-8wcq-jcmr-x237]: The request host is now checked for whitespace,
+  and for being present, whenever a request is built. Previously the check
+  only ran while building the default `Host` header, so when the caller set
+  `Host` explicitly, a percent-encoded CR or LF in the URL host was written
+  into the proxy `CONNECT` request line.
 
 ### Added
 
