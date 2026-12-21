@@ -645,6 +645,141 @@ class HTTPFeaturesCachingTest < Minitest::Test
   def test_feature_registration_is_registered_as_caching
     assert_equal HTTP::Features::Caching, HTTP::Options.available_features[:caching]
   end
+
+  # -- secondary key --
+
+  def get_request(headers = {})
+    HTTP::Request.new(verb: :get, uri: "https://example.com/resource", headers: headers)
+  end
+
+  def cache_response(req, headers = {})
+    feature.wrap_response(make_response(headers: { "Cache-Control" => "max-age=3600" }.merge(headers), req: req))
+  end
+
+  def served_from_cache?(req)
+    yielded = false
+    feature.around_request(req) do
+      yielded = true
+      make_response(req: req)
+    end
+    !yielded
+  end
+
+  def test_does_not_serve_a_response_stored_for_one_authorization_to_another
+    cache_response(get_request("Authorization" => "Bearer alice"))
+
+    refute served_from_cache?(get_request("Authorization" => "Bearer bob"))
+  end
+
+  def test_does_not_serve_a_response_stored_with_authorization_to_a_request_without_it
+    cache_response(get_request("Authorization" => "Bearer alice"))
+
+    refute served_from_cache?(get_request)
+  end
+
+  def test_does_not_serve_a_response_stored_without_authorization_to_a_request_with_it
+    cache_response(get_request)
+
+    refute served_from_cache?(get_request("Authorization" => "Bearer alice"))
+  end
+
+  def test_serves_a_response_stored_for_the_same_authorization
+    cache_response(get_request("Authorization" => "Bearer alice"))
+
+    assert served_from_cache?(get_request("Authorization" => "Bearer alice"))
+  end
+
+  def test_does_not_revalidate_an_entry_stored_for_another_authorization
+    cache_response(get_request("Authorization" => "Bearer alice"), "ETag" => '"v1"', "Cache-Control" => "no-cache")
+    req = get_request("Authorization" => "Bearer bob")
+
+    sent = nil
+    feature.around_request(req) do |r|
+      sent = r
+      make_response(req: r)
+    end
+
+    assert_nil sent.headers["If-None-Match"]
+  end
+
+  def test_does_not_serve_a_response_when_a_vary_header_differs
+    cache_response(get_request("Accept-Language" => "en"), "Vary" => "Accept-Language")
+
+    refute served_from_cache?(get_request("Accept-Language" => "fr"))
+  end
+
+  def test_serves_a_response_when_every_vary_header_matches
+    cache_response(get_request("Accept-Language" => "en", "Accept" => "text/html"), "Vary" => "accept-language, Accept")
+
+    assert served_from_cache?(get_request("Accept-Language" => "en", "Accept" => "text/html"))
+  end
+
+  def test_does_not_serve_a_response_when_a_later_vary_header_differs
+    cache_response(get_request("Accept-Language" => "en", "Accept" => "text/html"), "Vary" => "Accept-Language, Accept")
+
+    refute served_from_cache?(get_request("Accept-Language" => "en", "Accept" => "application/json"))
+  end
+
+  def test_does_not_store_a_response_with_vary_star
+    req = get_request
+    cache_response(req, "Vary" => "*")
+
+    assert_nil store.lookup(req)
+  end
+
+  def test_stores_a_digest_of_authorization_instead_of_the_credential
+    req = get_request("Authorization" => "Bearer alice")
+    cache_response(req)
+
+    key = store.lookup(req).secondary_key
+
+    assert_equal({ "Authorization" => Digest::SHA256.hexdigest("Bearer alice") }, key)
+  end
+
+  def test_records_a_missing_selecting_header_as_nil
+    req = get_request
+    cache_response(req, "Vary" => "Accept-Language")
+
+    assert_equal({ "Authorization" => nil, "Accept-Language" => nil }, store.lookup(req).secondary_key)
+  end
+
+  def test_does_not_store_a_response_with_an_invalid_vary_field_name
+    req = get_request
+    cache_response(req, "Vary" => "Accept Language")
+
+    assert_nil store.lookup(req)
+  end
+
+  def test_does_not_store_a_response_when_one_vary_field_name_is_invalid
+    req = get_request
+    cache_response(req, "Vary" => "Accept, Accept Language")
+
+    assert_nil store.lookup(req)
+  end
+
+  def test_ignores_empty_elements_in_vary
+    req = get_request("Accept" => "text/html")
+    cache_response(req, "Vary" => "Accept, , ")
+
+    assert_equal %w[Authorization Accept], store.lookup(req).secondary_key.keys
+  end
+
+  def test_strips_whitespace_around_vary_field_names
+    req = get_request("Accept" => "text/html")
+    cache_response(req, "Vary" => "Accept , Accept-Language")
+
+    assert_equal %w[Authorization Accept Accept-Language], store.lookup(req).secondary_key.keys
+  end
+
+  def test_reads_every_vary_header_line
+    req = get_request
+    response = make_response(headers: { "Cache-Control" => "max-age=3600" }, req: req)
+    response.headers.add("Vary", "Accept")
+    response.headers.add("Vary", "Accept-Language")
+    feature.wrap_response(response)
+
+    assert_equal %w[Authorization Accept Accept-Language], store.lookup(req).secondary_key.keys
+  end
 end
 
 class HTTPFeaturesCachingEntryTest < Minitest::Test
@@ -842,6 +977,76 @@ class HTTPFeaturesCachingEntryTest < Minitest::Test
     entry = make_entry
 
     assert_instance_of HTTP::Headers, entry.proxy_headers
+  end
+
+  # -- secondary key --
+
+  def secondary_request(headers = {})
+    HTTP::Request.new(verb: :get, uri: "https://example.com/", headers: headers)
+  end
+
+  def keyed_entry(key)
+    HTTP::Features::Caching::Entry.new(
+      status: 200, version: "1.1", headers: HTTP::Headers.new, proxy_headers: HTTP::Headers.new,
+      body: "", request_uri: HTTP::URI.parse("https://example.com/"), stored_at: Time.now, secondary_key: key
+    )
+  end
+
+  def test_secondary_key_defaults_to_an_empty_hash
+    assert_equal({}, make_entry.secondary_key)
+  end
+
+  def test_entry_without_a_secondary_key_matches_any_request
+    assert make_entry.matches?(secondary_request("Authorization" => "Bearer alice"))
+  end
+
+  def test_exposes_the_secondary_key
+    key = { "Authorization" => "abc" }
+
+    assert_same key, keyed_entry(key).secondary_key
+  end
+
+  def test_secondary_key_digests_each_header_value
+    key = HTTP::Features::Caching::Entry.secondary_key(secondary_request("Authorization" => "Bearer alice"),
+                                                       "Authorization")
+
+    assert_equal({ "Authorization" => Digest::SHA256.hexdigest("Bearer alice") }, key)
+  end
+
+  def test_secondary_key_maps_a_missing_header_to_nil
+    key = HTTP::Features::Caching::Entry.secondary_key(secondary_request, "Authorization")
+
+    assert_equal({ "Authorization" => nil }, key)
+  end
+
+  def test_secondary_key_joins_repeated_header_values
+    req = secondary_request
+    req.headers.add("X-Tenant", "a")
+    req.headers.add("X-Tenant", "b")
+
+    assert_equal({ "X-Tenant" => Digest::SHA256.hexdigest("a\nb") },
+                 HTTP::Features::Caching::Entry.secondary_key(req, "X-Tenant"))
+  end
+
+  def test_matches_a_request_with_the_same_selecting_headers
+    req = secondary_request("Authorization" => "Bearer alice", "Accept" => "text/html")
+    entry = keyed_entry(HTTP::Features::Caching::Entry.secondary_key(req, "Authorization", "Accept"))
+
+    assert entry.matches?(secondary_request("Authorization" => "Bearer alice", "Accept" => "text/html", "X" => "y"))
+  end
+
+  def test_does_not_match_a_request_with_a_different_selecting_header
+    req = secondary_request("Authorization" => "Bearer alice", "Accept" => "text/html")
+    entry = keyed_entry(HTTP::Features::Caching::Entry.secondary_key(req, "Authorization", "Accept"))
+
+    refute entry.matches?(secondary_request("Authorization" => "Bearer alice", "Accept" => "application/json"))
+  end
+
+  def test_does_not_match_a_request_missing_a_selecting_header
+    req = secondary_request("Authorization" => "Bearer alice")
+    entry = keyed_entry(HTTP::Features::Caching::Entry.secondary_key(req, "Authorization"))
+
+    refute entry.matches?(secondary_request)
   end
 end
 
