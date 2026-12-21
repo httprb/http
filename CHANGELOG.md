@@ -27,6 +27,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   only ran while building the default `Host` header, so when the caller set
   `Host` explicitly, a percent-encoded CR or LF in the URL host was written
   into the proxy `CONNECT` request line.
+- [GHSA-8wcq-jcmr-x237]: The caching feature now reuses a stored response
+  only for requests that send the same `Authorization` header and the same
+  values for the headers named by the response's `Vary` header. A response
+  with `Vary: *`, or with an invalid field name in `Vary`, is not stored.
+  Previously a response stored for one user was served to clients branched
+  from the same client with other credentials. Entries keep a SHA-256 digest
+  of each selecting header in the new `Entry#secondary_key`, never the value
+  itself.
 
 ### Added
 

@@ -10,7 +10,10 @@ module HTTP
     # HTTP caching feature that stores and reuses responses according to
     # RFC 7234. Only GET and HEAD responses are cached. Supports
     # `Cache-Control`, `Expires`, `ETag`, and `Last-Modified` for freshness
-    # checks and conditional revalidation.
+    # checks and conditional revalidation. A stored response is reused only
+    # for requests that send the same `Authorization` header and the same
+    # values for the headers its `Vary` header names. A response with
+    # `Vary: *`, or with an invalid field name in `Vary`, is never stored.
     #
     # @example Basic usage with in-memory cache
     #   HTTP.use(:caching).get("https://example.com/")
@@ -64,7 +67,7 @@ module HTTP
 
         entry = store.lookup(request)
 
-        return yield(request) unless entry
+        return yield(request) unless entry&.matches?(request)
 
         return build_cached_response(entry, request) if entry.fresh?
 
@@ -129,7 +132,8 @@ module HTTP
           proxy_headers: response.proxy_headers,
           body:          body_string,
           request_uri:   response.uri,
-          stored_at:     now
+          stored_at:     now,
+          secondary_key: Entry.secondary_key(response.request, *selecting_header_names(response.headers))
         )
       end
 
@@ -149,8 +153,38 @@ module HTTP
 
         directives = parse_cache_control(response.headers)
         return false if directives.include?("no-store")
+        return false unless storable_vary?(vary(response.headers))
 
         freshness_info?(response, directives)
+      end
+
+      # Request headers that select a stored response
+      #
+      # Authorization always selects, so a response stored for one set of
+      # credentials is never served for another.
+      #
+      # @return [Array<String>]
+      # @api private
+      def selecting_header_names(headers)
+        [Headers::AUTHORIZATION, *vary(headers)]
+      end
+
+      # Whether a response with these Vary names may be stored
+      #
+      # A response that varies on everything (*) can't be matched, and an
+      # invalid field name couldn't be looked up in a later request.
+      #
+      # @return [Boolean]
+      # @api private
+      def storable_vary?(names)
+        names.none?("*") && names.all? { |name| Headers::Normalizer::COMPLIANT_NAME_RE.match?(name) }
+      end
+
+      # Header names listed in the response's Vary header
+      # @return [Array<String>]
+      # @api private
+      def vary(headers)
+        headers.get(Headers::VARY).flat_map { |value| value.split(",") }.map(&:strip).reject(&:empty?)
       end
 
       # Whether the response carries enough information to determine freshness

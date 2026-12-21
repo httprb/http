@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "digest"
 require "time"
 
 module HTTP
@@ -70,6 +71,35 @@ module HTTP
         # @api public
         attr_reader :stored_at
 
+        # Request headers that select this entry, each mapped to a digest
+        # of the value it had when the response was stored
+        #
+        # @example
+        #   entry.secondary_key # => {"Authorization" => "9f86d0..."}
+        #
+        # @return [Hash{String => String, nil}] header names to value digests
+        # @api public
+        attr_reader :secondary_key
+
+        # Build the secondary key a request has for the given header names
+        #
+        # A header the request doesn't send maps to nil. Values are digested
+        # so that a store never holds credentials such as Authorization.
+        #
+        # @example
+        #   Entry.secondary_key(request, "Authorization", "Accept")
+        #
+        # @param request [HTTP::Request]
+        # @param names [Array<String>] the selecting header names
+        # @return [Hash{String => String, nil}] header names to value digests
+        # @api public
+        def self.secondary_key(request, *names)
+          names.to_h do |name|
+            values = request.headers.get(name)
+            [name, (Digest::SHA256.hexdigest(values.join("\n")) unless values.empty?)]
+          end
+        end
+
         # Create a new cache entry
         #
         # @example
@@ -84,9 +114,11 @@ module HTTP
         # @param body [String]
         # @param request_uri [HTTP::URI]
         # @param stored_at [Time]
+        # @param secondary_key [Hash{String => String, nil}] see {.secondary_key}
         # @return [Entry]
         # @api public
-        def initialize(status:, version:, headers:, proxy_headers:, body:, request_uri:, stored_at:)
+        def initialize(status:, version:, headers:, proxy_headers:, body:, request_uri:, stored_at:,
+                       secondary_key: {})
           @status        = status
           @version       = version
           @headers       = headers
@@ -94,6 +126,22 @@ module HTTP
           @body          = body
           @request_uri   = request_uri
           @stored_at     = stored_at
+          @secondary_key = secondary_key
+        end
+
+        # Whether this entry may be used for the given request
+        #
+        # The request must send the same values for every selecting header
+        # as the request the response was stored for.
+        #
+        # @example
+        #   entry.matches?(request) # => true
+        #
+        # @param request [HTTP::Request]
+        # @return [Boolean]
+        # @api public
+        def matches?(request)
+          secondary_key.eql?(Entry.secondary_key(request, *secondary_key.keys))
         end
 
         # Whether the cached response is still fresh
