@@ -7,6 +7,64 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.0.7] - 2026-12-22
+
+### Security
+
+- [GHSA-8wcq-jcmr-x237]: The `digest_auth` feature no longer answers a
+  Digest challenge from a host that a redirect led to. Once a redirect leaves
+  the original request's origin (scheme, host and port), later hops run
+  without the feature, even when a later hop comes back to the origin, the
+  same rule that applies to `Authorization` and caller cookies. Previously
+  the host a redirect pointed to could get a digest response computed from
+  the caller's password. `HTTP::Redirector#perform` now also yields whether
+  the redirects have left the origin.
+- [GHSA-8wcq-jcmr-x237]: A persistent client or session now prefixes input
+  that doesn't start with `/` with `/` before appending it to the persistent
+  origin. Previously input such as `@evil.com/x` or `.evil.com/x` extended
+  the origin's authority, and a persistent session sent the request, with its
+  headers, to that host.
+- [GHSA-8wcq-jcmr-x237]: The request host is now checked for whitespace,
+  and for being present, whenever a request is built. Previously the check
+  only ran while building the default `Host` header, so when the caller set
+  `Host` explicitly, a percent-encoded CR or LF in the URL host was written
+  into the proxy `CONNECT` request line.
+- [GHSA-8wcq-jcmr-x237]: The caching feature now reuses a stored response
+  only for requests that send the same `Authorization` header and the same
+  values for the headers named by the response's `Vary` header. A response
+  with `Vary: *`, or with an invalid field name in `Vary`, is not stored.
+  Previously a response stored for one user was served to clients branched
+  from the same client with other credentials. Entries keep a SHA-256 digest
+  of each selecting header in the new `Entry#secondary_key`, never the value
+  itself.
+- [GHSA-q3w3-fq3x-rhmc]: `HTTP.retriable` now waits at most 60 seconds
+  between retries by default, including when the server's `Retry-After`
+  header asks for longer. Previously `max_delay` defaulted to `Float::MAX`, so
+  a server could make the client sleep without limit. Pass `max_delay:` to
+  wait longer, or `Float::INFINITY` for the old behavior.
+- [GHSA-q3w3-fq3x-rhmc]: A `Retry-After` date that matches the expected
+  format but can't be parsed, such as one with a day of `0`, now counts as no
+  delay. Previously it raised `ArgumentError` out of the retry loop.
+- [GHSA-q3w3-fq3x-rhmc]: The `auto_inflate` feature now takes a `max_size:`
+  option, in bytes. Reading an inflated body past it raises the new
+  `HTTP::BodyTooLargeError`. A small compressed body can inflate to gigabytes,
+  so set it when the server isn't trusted, for example
+  `HTTP.use(auto_inflate: { max_size: 10 * 1024 * 1024 })`. It has no limit
+  by default.
+- [GHSA-q3w3-fq3x-rhmc]: A multipart part whose content type contains a CR
+  or LF, or a custom multipart `boundary:` that does, now raises
+  `HTTP::FormData::Error`. Previously the line break was written into the
+  request body, where it could add headers to the part.
+
+### Fixed
+
+- With `auto_inflate`, each `readpartial` (and each chunk yielded by
+  `Body#each`) now returns at most about 4 MiB of decompressed data.
+  Previously a whole network read was inflated at once, so a highly
+  compressed 16 KiB read could expand to roughly 16 MiB in a single chunk,
+  defeating streaming as a way to bound memory use. Compressed input is now
+  inflated in 4 KiB slices. ([#865])
+
 ## [6.0.6] - 2026-12-20
 
 ### Security
@@ -378,7 +436,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#784]: https://github.com/httprb/http/issues/784
 [#785]: https://github.com/httprb/http/issues/785
 [#826]: https://github.com/httprb/http/issues/826
-[unreleased]: https://github.com/httprb/http/compare/v6.0.6...HEAD
+[#865]: https://github.com/httprb/http/pull/865
+[unreleased]: https://github.com/httprb/http/compare/v6.0.7...HEAD
+[6.0.7]: https://github.com/httprb/http/compare/v6.0.6...v6.0.7
 [6.0.6]: https://github.com/httprb/http/compare/v6.0.5...v6.0.6
 [6.0.5]: https://github.com/httprb/http/compare/v6.0.4...v6.0.5
 [6.0.4]: https://github.com/httprb/http/compare/v6.0.3...v6.0.4
@@ -387,6 +447,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [6.0.1]: https://github.com/httprb/http/compare/v6.0.0...v6.0.1
 [6.0.0]: https://github.com/httprb/http/compare/v5.3.1...v6.0.0
 
+[GHSA-8wcq-jcmr-x237]: https://github.com/httprb/http/security/advisories/GHSA-8wcq-jcmr-x237
+[GHSA-q3w3-fq3x-rhmc]: https://github.com/httprb/http/security/advisories/GHSA-q3w3-fq3x-rhmc
 [GHSA-r6f4-6p5w-wr8f]: https://github.com/httprb/http/security/advisories/GHSA-r6f4-6p5w-wr8f
 [GHSA-ghqf-g6r6-74qp]: https://github.com/httprb/http/security/advisories/GHSA-ghqf-g6r6-74qp
 [GHSA-ph5j-43wj-rccx]: https://github.com/httprb/http/security/advisories/GHSA-ph5j-43wj-rccx

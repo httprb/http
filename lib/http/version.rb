@@ -2,5 +2,5 @@
 
 module HTTP
   # Current library version
-  VERSION = "6.0.6"
+  VERSION = "6.0.7"
 end
