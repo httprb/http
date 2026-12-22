@@ -71,8 +71,10 @@ module HTTP
         # @api public
         attr_reader :stored_at
 
-        # Request headers that select this entry, each mapped to a digest
-        # of the value it had when the response was stored
+        # Digests of the request headers that select this entry
+        #
+        # Each header name maps to a digest of the value it had when the
+        # response was stored, or nil if the request didn't send it.
         #
         # @example
         #   entry.secondary_key # => {"Authorization" => "9f86d0..."}
