@@ -7,6 +7,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `HTTP.nodelay` (and `HTTP::Session#nodelay`) now accepts an optional boolean,
+  so `HTTP.nodelay(false)` disables `TCP_NODELAY` for a session. ([#863])
+
+### Changed
+
+- `TCP_NODELAY` is now enabled by default, matching `Net::HTTP`, curl, and
+  most other HTTP clients. With Nagle's algorithm left on, the request sent
+  right after a TLS handshake was held back until the server acknowledged the
+  client's final handshake message, adding a round trip or a delayed-ACK
+  timeout (roughly 40-90 ms) to every HTTPS request on a new connection.
+  Requests are already coalesced into as few writes as possible, so Nagle's
+  algorithm offered no benefit. Use `HTTP.nodelay(false)`, or pass
+  `nodelay: false` to `HTTP::Client.new` or `HTTP::Options.new`, to restore
+  the previous behavior. Sockets from a custom `socket_class` that do not
+  support the option (e.g. UNIX sockets) are left untouched. ([#863])
+
+### Fixed
+
+- Building a default `Host` header now raises `HTTP::RequestError` when the
+  request URI has a nil host (previously `NoMethodError`) or an empty host
+  (e.g. `https:///path` or `https://:123/path`, which previously produced
+  invalid `Host: ` / `Host: :123` headers). A non-empty host is required per
+  RFC 9110 Section 7.2. ([#841])
+- On JRuby, HTTP responses could intermittently hang forever (or time out)
+  waiting for data that had already been received. JRuby's FFI does not retain
+  Ruby references to procs assigned into `FFI::Struct` callback fields, so the
+  JVM could garbage-collect llhttp's native callback trampolines while a parser
+  was still in use, after which `llhttp_execute` succeeded without invoking any
+  callbacks. Callback procs are now retained for the lifetime of the parser.
+
+## [6.0.7] - 2026-12-22
+
 ### Security
 
 - [GHSA-8wcq-jcmr-x237]: The `digest_auth` feature no longer answers a
@@ -54,37 +88,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `HTTP::FormData::Error`. Previously the line break was written into the
   request body, where it could add headers to the part.
 
-### Added
-
-- `HTTP.nodelay` (and `HTTP::Session#nodelay`) now accepts an optional boolean,
-  so `HTTP.nodelay(false)` disables `TCP_NODELAY` for a session. ([#863])
-
-### Changed
-
-- `TCP_NODELAY` is now enabled by default, matching `Net::HTTP`, curl, and
-  most other HTTP clients. With Nagle's algorithm left on, the request sent
-  right after a TLS handshake was held back until the server acknowledged the
-  client's final handshake message, adding a round trip or a delayed-ACK
-  timeout (roughly 40-90 ms) to every HTTPS request on a new connection.
-  Requests are already coalesced into as few writes as possible, so Nagle's
-  algorithm offered no benefit. Use `HTTP.nodelay(false)`, or pass
-  `nodelay: false` to `HTTP::Client.new` or `HTTP::Options.new`, to restore
-  the previous behavior. Sockets from a custom `socket_class` that do not
-  support the option (e.g. UNIX sockets) are left untouched. ([#863])
-
 ### Fixed
 
-- Building a default `Host` header now raises `HTTP::RequestError` when the
-  request URI has a nil host (previously `NoMethodError`) or an empty host
-  (e.g. `https:///path` or `https://:123/path`, which previously produced
-  invalid `Host: ` / `Host: :123` headers). A non-empty host is required per
-  RFC 9110 Section 7.2. ([#841])
-- On JRuby, HTTP responses could intermittently hang forever (or time out)
-  waiting for data that had already been received. JRuby's FFI does not retain
-  Ruby references to procs assigned into `FFI::Struct` callback fields, so the
-  JVM could garbage-collect llhttp's native callback trampolines while a parser
-  was still in use, after which `llhttp_execute` succeeded without invoking any
-  callbacks. Callback procs are now retained for the lifetime of the parser.
 - With `auto_inflate`, each `readpartial` (and each chunk yielded by
   `Body#each`) now returns at most about 4 MiB of decompressed data.
   Previously a whole network read was inflated at once, so a highly
@@ -414,7 +419,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   body chunks are now logged as they are streamed, preserving
   `response.body.each` ([#785])
 
-[Unreleased]: https://github.com/httprb/http/compare/v6.0.6...HEAD
+[Unreleased]: https://github.com/httprb/http/compare/v6.0.7...HEAD
+[6.0.7]: https://github.com/httprb/http/compare/v6.0.6...v6.0.7
 [6.0.6]: https://github.com/httprb/http/compare/v6.0.5...v6.0.6
 [6.0.5]: https://github.com/httprb/http/compare/v6.0.4...v6.0.5
 [6.0.4]: https://github.com/httprb/http/compare/v6.0.3...v6.0.4
