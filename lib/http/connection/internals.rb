@@ -177,6 +177,7 @@ module HTTP
       # Feeds some more data into parser
       # @return [void]
       # @raise [SocketReadError] when unable to read from socket
+      # @raise [ResponseHeaderError] when the response headers are invalid
       # @api private
       def read_more(size)
         return if @parser.finished?

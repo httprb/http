@@ -81,7 +81,9 @@ module HTTP
 
         self
       rescue LLHttp::Error => e
-        raise IOError, e.message
+        raise IOError, e.message if headers?
+
+        raise ResponseHeaderError, "couldn't read response headers: #{e.message}"
       end
 
       # @see #add
