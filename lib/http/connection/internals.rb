@@ -122,6 +122,7 @@ module HTTP
       # Feeds some more data into parser
       # @return [void]
       # @raise [SocketReadError] when unable to read from socket
+      # @raise [ResponseHeaderError] when the response headers are invalid
       # @api private
       def read_more(size)
         return if @parser.finished?
@@ -134,7 +135,20 @@ module HTTP
           @parser << value
         end
       rescue IOError, SocketError, SystemCallError => e
-        raise SocketReadError, "error reading from socket: #{e}", e.backtrace
+        raise_read_error(e)
+      end
+
+      # Raises the error for a failed read
+      # @return [void]
+      # @raise [ResponseHeaderError] when the response headers are invalid
+      # @raise [SocketReadError] for everything else
+      # @api private
+      def raise_read_error(error)
+        if error.is_a?(Response::Parser::Error) && !@parser.headers?
+          raise ResponseHeaderError, "couldn't read response headers: #{error}", error.backtrace
+        end
+
+        raise SocketReadError, "error reading from socket: #{error}", error.backtrace
       end
     end
   end

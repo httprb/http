@@ -7,6 +7,10 @@ module HTTP
     # HTTP response parser backed by LLHttp
     # @api private
     class Parser
+      # Raised when the response data is not valid HTTP
+      # @api private
+      class Error < IOError; end
+
       # JRuby's FFI does not retain Ruby references to procs assigned into
       # FFI::Struct callback fields, so the JVM may garbage-collect the
       # native callback trampolines while the parser is still in use, after
@@ -81,7 +85,7 @@ module HTTP
 
         self
       rescue LLHttp::Error => e
-        raise IOError, e.message
+        raise Error, e.message
       end
 
       # @see #add

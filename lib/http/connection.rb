@@ -132,8 +132,9 @@ module HTTP
       unless chunk
         eof = read_more(size) == :eof
         check_premature_eof(eof)
-        chunk = @parser.read(size) || "".b
-        finish_response if eof || @parser.finished?
+        finished = eof || @parser.finished?
+        chunk    = @parser.read(size) || "".b
+        finish_response if finished
       end
 
       outbuf ? outbuf.replace(chunk) : chunk
@@ -149,12 +150,11 @@ module HTTP
     # @api public
     def read_headers!
       until @parser.headers?
-        raise ResponseHeaderError, "couldn't read response headers" if read_more(BUFFER_SIZE) == :eof
+        result = read_more(BUFFER_SIZE)
+        raise ResponseHeaderError, "couldn't read response headers" if result == :eof
       end
 
       set_keep_alive
-    rescue SocketReadError => e
-      raise ResponseHeaderError, "couldn't read response headers: #{e.message}", e.backtrace
     end
 
     # Callback for when we've reached the end of a response
