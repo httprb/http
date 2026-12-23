@@ -1069,9 +1069,6 @@ module HTTP
     end
 
     class Parser
-      class Error < IOError
-      end
-
       module RetainCallbackProcs : LLHttp::Callbacks
         @retained_callback_procs: Array[Proc]?
 
@@ -1172,7 +1169,6 @@ module HTTP
     def reset_timer: () -> void
     def set_keep_alive: () -> void
     def read_more: (Integer size) -> untyped
-    def raise_read_error: (Exception error) -> bot
 
     module Internals : _InternalsHost
       interface _InternalsHost
@@ -1192,7 +1188,6 @@ module HTTP
       def set_keep_alive: () -> void
       def body_framed?: () -> bool
       def read_more: (Integer size) -> untyped
-      def raise_read_error: (Exception error) -> bot
     end
   end
 
