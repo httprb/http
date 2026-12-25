@@ -99,8 +99,10 @@ module HTTP
       # @return [HTTP::Response]
       # @api private
       def revalidate_entry(entry, response, request)
+        response.flush
         entry.update_headers!(response.headers)
         entry.revalidate!
+        store.store(request, entry)
         build_cached_response(entry, request)
       end
 
@@ -148,14 +150,20 @@ module HTTP
       # @return [Boolean]
       # @api private
       def cacheable_response?(response)
-        return false if response.status < 200
-        return false if response.status >= 400
+        return false unless cacheable_status?(response.status)
 
         directives = parse_cache_control(response.headers)
         return false if directives.include?("no-store")
         return false unless storable_vary?(vary(response.headers))
 
         freshness_info?(response, directives)
+      end
+
+      # Check whether the response status code is cacheable
+      # @return [Boolean]
+      # @api private
+      def cacheable_status?(status)
+        status >= 200 && status < 400 && !status.not_modified?
       end
 
       # Request headers that select a stored response

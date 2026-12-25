@@ -214,5 +214,18 @@ class DummyServer
       res["Location"]   = params["target"]
       res["Set-Cookie"] = params["cookie"]
     end
+
+    get "/cached-etag" do |req, res|
+      res["ETag"] = '"v1"'
+      if req["If-None-Match"] == '"v1"'
+        res.status = 304
+        res["Cache-Control"] = "max-age=60"
+        res["X-Revalidated"] = "true"
+      else
+        res.status = 200
+        res["Cache-Control"] = "max-age=0"
+        res.body = "cached content"
+      end
+    end
   end
 end

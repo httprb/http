@@ -121,18 +121,25 @@ class DummyServer
 
       @headers.each { |k, v| lines << "#{k}: #{v}" }
 
-      body_bytes = body.to_s.b
-      lines << "Content-Length: #{body_bytes.bytesize}" unless @headers.key?("Content-Length")
-
-      header_str = lines.join("\r\n") << "\r\n\r\n"
-      head_request ? header_str : header_str << body_bytes
+      append_body(lines, head_request: head_request)
     end
 
     STATUS_TEXT = {
       200 => "OK", 204 => "No Content", 301 => "Moved Permanently",
-      302 => "Found", 400 => "Bad Request", 404 => "Not Found",
-      407 => "Proxy Authentication Required", 500 => "Internal Server Error"
+      302 => "Found", 304 => "Not Modified", 400 => "Bad Request",
+      404 => "Not Found", 407 => "Proxy Authentication Required",
+      500 => "Internal Server Error"
     }.freeze
+
+    private
+
+    def append_body(lines, head_request:)
+      body_bytes = body.to_s.b
+      lines << "Content-Length: #{body_bytes.bytesize}" unless status == 304 || @headers.key?("Content-Length")
+
+      header_str = lines.join("\r\n") << "\r\n\r\n"
+      head_request || status == 304 ? header_str : header_str << body_bytes
+    end
   end
 
   Cookie    = Struct.new(:name, :value)
