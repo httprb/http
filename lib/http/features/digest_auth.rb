@@ -52,32 +52,36 @@ module HTTP
       # @api public
       def around_request(request)
         response = yield request
-        return response unless digest_challenge?(response)
+        www_auth = digest_challenge(response)
+        return response unless www_auth
 
         response.flush
-        yield authorize(request, response)
+        yield authorize(request, www_auth)
       end
 
       private
 
-      # Check if the response contains a digest authentication challenge
+      # Find the digest challenge in a 401 response
+      #
+      # The response has one WWW-Authenticate header for each scheme or
+      # algorithm that the server supports.
       #
       # @param response [HTTP::Response]
-      # @return [Boolean]
+      # @return [String, nil] value of the first header with a digest challenge
       # @api private
-      def digest_challenge?(response)
-        www_auth = response.headers[WWW_AUTHENTICATE] #: String?
-        response.status.code == 401 && www_auth&.start_with?("Digest ") == true
+      def digest_challenge(response)
+        return unless response.status.code == 401
+
+        response.headers.get(WWW_AUTHENTICATE).find { |value| value.start_with?("Digest ") }
       end
 
       # Build an authorized copy of the request using the digest challenge
       #
       # @param request [HTTP::Request] the original request
-      # @param response [HTTP::Response] the 401 response with challenge
+      # @param www_auth [String] the WWW-Authenticate header value
       # @return [HTTP::Request] a new request with Authorization header
       # @api private
-      def authorize(request, response)
-        www_auth = response.headers[WWW_AUTHENTICATE] #: String
+      def authorize(request, www_auth)
         challenge = parse_challenge(www_auth)
         headers   = request.headers.dup
         headers.set Headers::AUTHORIZATION, build_auth(request, challenge)
