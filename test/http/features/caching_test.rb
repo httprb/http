@@ -335,6 +335,111 @@ class HTTPFeaturesCachingTest < Minitest::Test
     assert_equal "preserved", result.headers["X-Old"]
   end
 
+  def test_around_request_with_stale_entry_flushes_304_response
+    entry = HTTP::Features::Caching::Entry.new(
+      status:        200,
+      version:       "1.1",
+      headers:       HTTP::Headers.coerce("ETag" => '"abc"', "Cache-Control" => "max-age=0"),
+      proxy_headers: HTTP::Headers.coerce({}),
+      body:          "cached body",
+      request_uri:   request.uri,
+      stored_at:     Time.now - 100
+    )
+    store.store(request, entry)
+
+    not_modified = make_streaming_response(status: 304, headers: { "ETag" => '"abc"' }, content: "")
+    feature.around_request(request) { not_modified }
+
+    assert_raises(HTTP::StateError) { not_modified.body.stream! }
+  end
+
+  def test_around_request_with_stale_entry_persists_revalidated_entry_to_store
+    stored_requests = []
+    copying_store = Object.new
+    entries = {}
+    copying_store.define_singleton_method(:lookup) do |req|
+      e = entries["#{req.verb} #{req.uri}"]
+      next unless e
+
+      HTTP::Features::Caching::Entry.new(
+        status: e.status, version: e.version, headers: e.headers.dup,
+        proxy_headers: e.proxy_headers.dup, body: e.body.dup,
+        request_uri: e.request_uri, stored_at: e.stored_at,
+        secondary_key: e.secondary_key.dup
+      )
+    end
+    copying_store.define_singleton_method(:store) do |req, e|
+      stored_requests << req
+      entries["#{req.verb} #{req.uri}"] = HTTP::Features::Caching::Entry.new(
+        status: e.status, version: e.version, headers: e.headers.dup,
+        proxy_headers: e.proxy_headers.dup, body: e.body.dup,
+        request_uri: e.request_uri, stored_at: e.stored_at,
+        secondary_key: e.secondary_key.dup
+      )
+    end
+
+    old_stored_at = Time.now - 100
+    entry = HTTP::Features::Caching::Entry.new(
+      status:        200,
+      version:       "1.1",
+      headers:       HTTP::Headers.coerce("ETag" => '"abc"', "Cache-Control" => "max-age=0"),
+      proxy_headers: HTTP::Headers.coerce({}),
+      body:          "cached body",
+      request_uri:   request.uri,
+      stored_at:     old_stored_at
+    )
+    copying_store.store(request, entry)
+    stored_requests.clear
+
+    caching = HTTP::Features::Caching.new(store: copying_store)
+    not_modified = make_response(
+      status:  304,
+      headers: { "ETag" => '"abc"', "Cache-Control" => "max-age=3600" },
+      body:    ""
+    )
+    caching.around_request(request) { not_modified }
+
+    persisted = copying_store.lookup(request)
+
+    assert_equal [request], stored_requests
+    assert_same request, stored_requests.first
+    assert_equal "max-age=3600", persisted.headers["Cache-Control"]
+    assert_operator persisted.stored_at, :>, old_stored_at
+    assert_predicate persisted, :fresh?
+  end
+
+  def test_around_request_preserves_cached_entry_when_wrap_response_sees_304
+    entry = HTTP::Features::Caching::Entry.new(
+      status:        200,
+      version:       "1.1",
+      headers:       HTTP::Headers.coerce("ETag" => '"v1"', "Cache-Control" => "max-age=0"),
+      proxy_headers: HTTP::Headers.coerce({}),
+      body:          "cached body",
+      request_uri:   request.uri,
+      stored_at:     Time.now - 100
+    )
+    store.store(request, entry)
+
+    revalidated = feature.around_request(request) do |req|
+      res = make_response(
+        status:  304,
+        headers: { "ETag" => '"v1"', "Cache-Control" => "max-age=3600" },
+        body:    "",
+        req:     req
+      )
+      feature.wrap_response(res)
+    end
+
+    assert_equal 200, revalidated.status.code
+    assert_equal "cached body", revalidated.body.to_s
+
+    subsequent = feature.around_request(request) { raise "should serve revalidated entry from cache" }
+
+    assert_equal 200, subsequent.status.code
+    assert_equal "cached body", subsequent.body.to_s
+    assert_equal "max-age=3600", subsequent.headers["Cache-Control"]
+  end
+
   def test_around_request_with_stale_entry_returns_new_response_on_non_304
     entry = HTTP::Features::Caching::Entry.new(
       status:        200,
@@ -555,6 +660,18 @@ class HTTPFeaturesCachingTest < Minitest::Test
     feature.wrap_response(response)
 
     assert store.lookup(request)
+  end
+
+  def test_wrap_response_does_not_store_304_not_modified_responses
+    response = make_response(
+      status:  304,
+      headers: { "ETag" => '"v1"', "Cache-Control" => "max-age=3600" },
+      body:    ""
+    )
+    result = feature.wrap_response(response)
+
+    assert_same response, result
+    assert_nil store.lookup(request)
   end
 
   def test_wrap_response_stores_entry_with_correct_properties
