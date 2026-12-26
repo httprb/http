@@ -97,6 +97,29 @@ class HTTPFeaturesDigestAuthTest < Minitest::Test
     assert_same response, result
   end
 
+  # -- #around_request: when 401 with several WWW-Authenticate headers --
+
+  def test_around_request_when_401_with_several_schemes_uses_the_first_digest_challenge
+    challenges = [
+      'Basic realm="basic"',
+      'Digest realm="first", nonce="abc", algorithm=SHA-256',
+      'Digest realm="second", nonce="abc", algorithm=MD5'
+    ]
+    retried_request = perform_digest_challenge(feature, request, challenges)
+
+    assert_includes retried_request.headers["Authorization"], 'realm="first"'
+  end
+
+  def test_around_request_when_401_with_several_other_schemes_returns_response_unchanged
+    response = build_response(
+      status:  401,
+      headers: { "WWW-Authenticate" => ['Basic realm="test"', "Bearer"] }
+    )
+    result = feature.around_request(request) { response }
+
+    assert_same response, result
+  end
+
   # -- #around_request: when 200 with Digest WWW-Authenticate --
 
   def test_around_request_when_200_with_digest_returns_response_unchanged
