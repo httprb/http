@@ -399,6 +399,7 @@ module HTTP
 
         def initialize: (Request::Body uncompressed_body) -> void
         def size: () -> Integer
+        def source: () -> untyped
         def each: () { (String) -> void } -> self
                | () -> Enumerator[String, self]
         def compress: () { (String) -> void } -> void

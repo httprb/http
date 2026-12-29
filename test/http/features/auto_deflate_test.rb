@@ -285,6 +285,27 @@ class HTTPFeaturesAutoDeflateTest < Minitest::Test
     refute_path_exists path
   end
 
+  def test_compressed_body_can_be_sent_again_after_reading_the_cache
+    body = HTTP::Features::AutoDeflate::GzippedBody.new(%w[hello world])
+    2.times do
+      size = body.size
+      sent = body.each.to_a.join
+
+      assert_equal size, sent.bytesize
+      assert_equal "helloworld", Zlib::GzipReader.new(StringIO.new(sent)).read
+    end
+  end
+
+  def test_redirect_keeps_the_body_of_a_compressed_request
+    request = subject_under_test.wrap_request(
+      HTTP::Request.new(verb: :post, uri: "http://example.com/a", body: "hello")
+    )
+    redirected = subject_under_test.wrap_request(request.redirect("/b"))
+    sent = redirected.body.each.to_a.join
+
+    assert_equal "hello", Zlib::GzipReader.new(StringIO.new(sent)).read
+  end
+
   def test_compressed_body_each_can_be_enumerated_multiple_times_via_to_enum
     inner_body = %w[hello world]
     body = HTTP::Features::AutoDeflate::GzippedBody.new(inner_body)

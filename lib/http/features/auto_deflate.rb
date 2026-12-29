@@ -126,6 +126,14 @@ module HTTP
         #
         # @return [self, Enumerator]
         # @api public
+        # The uncompressed source, which Request#redirect compresses again
+        #
+        # @return [Object]
+        # @api private
+        def source
+          @body.is_a?(HTTP::Request::Body) ? @body.source : super
+        end
+
         def each(&block)
           return to_enum(:each) unless block
 
@@ -149,6 +157,8 @@ module HTTP
           end
         ensure
           compressed.close!
+          # compress again if the body is sent again, e.g. on a retry
+          @compressed = nil
         end
 
         # Compress all data to a tempfile

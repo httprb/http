@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- With `auto_deflate`, a 307 or 308 redirect no longer sends an empty body, and
+  a retried request no longer raises `Errno::ENOENT`.
+
 ### Added
 
 - `HTTP.nodelay` (and `HTTP::Session#nodelay`) now accepts an optional boolean,
