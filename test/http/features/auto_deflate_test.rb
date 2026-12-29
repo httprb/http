@@ -296,6 +296,17 @@ class HTTPFeaturesAutoDeflateTest < Minitest::Test
     end
   end
 
+  def test_compressed_body_source_is_the_source_of_the_uncompressed_body
+    subclass = Class.new(HTTP::Request::Body)
+    body = HTTP::Features::AutoDeflate::GzippedBody.new(subclass.new("hello"))
+
+    assert_equal "hello", body.source
+  end
+
+  def test_compressed_body_has_no_source_when_it_wraps_a_plain_enumerable
+    assert_nil HTTP::Features::AutoDeflate::GzippedBody.new(%w[hello]).source
+  end
+
   def test_redirect_keeps_the_body_of_a_compressed_request
     request = subject_under_test.wrap_request(
       HTTP::Request.new(verb: :post, uri: "http://example.com/a", body: "hello")

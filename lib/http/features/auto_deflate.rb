@@ -119,6 +119,14 @@ module HTTP
           (@compressed || compress_all!).size
         end
 
+        # The uncompressed source, which Request#redirect compresses again
+        #
+        # @return [Object]
+        # @api private
+        def source
+          @body.source if @body.is_a?(Request::Body)
+        end
+
         # Yields each chunk of compressed data
         #
         # @example
@@ -126,14 +134,6 @@ module HTTP
         #
         # @return [self, Enumerator]
         # @api public
-        # The uncompressed source, which Request#redirect compresses again
-        #
-        # @return [Object]
-        # @api private
-        def source
-          @body.is_a?(HTTP::Request::Body) ? @body.source : super
-        end
-
         def each(&block)
           return to_enum(:each) unless block
 
