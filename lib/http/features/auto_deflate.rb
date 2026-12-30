@@ -119,6 +119,14 @@ module HTTP
           (@compressed || compress_all!).size
         end
 
+        # The uncompressed source, which Request#redirect compresses again
+        #
+        # @return [Object]
+        # @api private
+        def source
+          @body.source if @body.is_a?(Request::Body)
+        end
+
         # Yields each chunk of compressed data
         #
         # @example
@@ -149,6 +157,8 @@ module HTTP
           end
         ensure
           compressed.close!
+          # compress again if the body is sent again, e.g. on a retry
+          @compressed = nil
         end
 
         # Compress all data to a tempfile
