@@ -38,6 +38,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   JVM could garbage-collect llhttp's native callback trampolines while a parser
   was still in use, after which `llhttp_execute` succeeded without invoking any
   callbacks. Callback procs are now retained for the lifetime of the parser.
+- `HTTP.digest_auth` no longer raises `NoMethodError` when a 401 response has
+  several `WWW-Authenticate` headers, for example Basic and Digest, or one
+  Digest challenge per algorithm (RFC 7616 Section 3.7). It uses the first
+  Digest challenge. ([#872])
 
 ## [6.0.7] - 2026-12-22
 
@@ -469,6 +473,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [#841]: https://github.com/httprb/http/pull/841
 [#865]: https://github.com/httprb/http/pull/865
 [#863]: https://github.com/httprb/http/issues/863
+[#872]: https://github.com/httprb/http/pull/872
 
 [GHSA-8wcq-jcmr-x237]: https://github.com/httprb/http/security/advisories/GHSA-8wcq-jcmr-x237
 [GHSA-q3w3-fq3x-rhmc]: https://github.com/httprb/http/security/advisories/GHSA-q3w3-fq3x-rhmc

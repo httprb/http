@@ -87,7 +87,7 @@ matcher:
     - "HTTP::Features::AutoInflate#supported_encoding?"
     - "HTTP::Features::DigestAuth#authorize"
     - "HTTP::Features::DigestAuth#build_auth"
-    - "HTTP::Features::DigestAuth#digest_challenge?"
+    - "HTTP::Features::DigestAuth#digest_challenge"
     - "HTTP::Features::DigestAuth#parse_challenge"
     - "HTTP::Features::Instrumentation#initialize"
     - "HTTP::Features::Logging#initialize"

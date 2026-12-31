@@ -590,8 +590,8 @@ module HTTP
 
       private
 
-      def digest_challenge?: (Response response) -> bool
-      def authorize: (Request request, Response response) -> Request
+      def digest_challenge: (Response response) -> String?
+      def authorize: (Request request, String www_auth) -> Request
       def parse_challenge: (String header) -> Hash[String, String]
       def build_auth: (Request request, Hash[String, String] challenge) -> String
       def compute_auth_header: (algorithm: String, qop: String?, nonce: String, cnonce: String, nonce_count: String, uri: String, ha1: String, ha2: String, challenge: Hash[String, String]) -> String
