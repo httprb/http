@@ -52,10 +52,19 @@ class HTTPResponseParserTest < Minitest::Test
   # ---------------------------------------------------------------------------
   # #add with invalid data
   # ---------------------------------------------------------------------------
-  def test_add_raises_io_error_on_invalid_http_data
+  def test_add_raises_response_header_error_on_invalid_http_data
     parser = HTTP::Response::Parser.new
 
-    assert_raises(IOError) { parser.add("NOT HTTP AT ALL\r\n\r\n") }
+    err = assert_raises(HTTP::ResponseHeaderError) { parser.add("NOT HTTP AT ALL\r\n\r\n") }
+    assert_match(/\Acouldn't read response headers: Error Parsing data: /, err.message)
+  end
+
+  def test_add_raises_io_error_on_invalid_data_after_headers
+    parser = HTTP::Response::Parser.new
+    parser.add("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n")
+
+    err = assert_raises(IOError) { parser.add("not a chunk size\r\n") }
+    assert_match(/\AError Parsing data: /, err.message)
   end
 
   # ---------------------------------------------------------------------------
