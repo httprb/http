@@ -700,4 +700,68 @@ class HTTPSessionTest < Minitest::Test
 
     assert_equal 2, closed_origins.size
   end
+
+  def test_caching_revalidation_does_not_overwrite_cached_entry_with_304
+    store = HTTP::Features::Caching::InMemoryStore.new
+    session = HTTP.use(caching: { store: store })
+    url = "#{dummy.endpoint}/cached-etag"
+
+    first = session.get(url)
+
+    assert_equal 200, first.code
+    assert_equal "cached content", first.to_s
+
+    revalidated = session.get(url)
+
+    assert_equal 200, revalidated.code
+    assert_equal "cached content", revalidated.to_s
+    assert_equal "true", revalidated.headers["X-Revalidated"]
+
+    subsequent = session.get(url)
+
+    assert_equal 200, subsequent.code
+    assert_equal "cached content", subsequent.to_s
+    assert_equal "true", subsequent.headers["X-Revalidated"]
+  end
+
+  def test_caching_revalidation_keeps_persistent_connection_reusable_after_304
+    store = HTTP::Features::Caching::InMemoryStore.new
+
+    HTTP.use(caching: { store: store }).persistent(dummy.endpoint) do |http|
+      first = http.get("/cached-etag")
+
+      assert_equal 200, first.code
+      assert_equal "cached content", first.to_s
+
+      revalidated = http.get("/cached-etag")
+
+      assert_equal 200, revalidated.code
+      assert_equal "cached content", revalidated.to_s
+
+      cached = http.get("/cached-etag")
+
+      assert_equal 200, cached.code
+      assert_equal "cached content", cached.to_s
+
+      other = http.get("/")
+
+      assert_equal 200, other.code
+      assert_equal "<!doctype html>", other.to_s
+    end
+  end
+
+  def test_caching_does_not_store_unmatched_304_response
+    store = HTTP::Features::Caching::InMemoryStore.new
+    session = HTTP.use(caching: { store: store })
+    url = "#{dummy.endpoint}/cached-etag"
+
+    conditional = session.headers("If-None-Match" => '"v1"').get(url)
+
+    assert_equal 304, conditional.code
+
+    unconditional = session.get(url)
+
+    assert_equal 200, unconditional.code
+    assert_equal "cached content", unconditional.to_s
+  end
 end

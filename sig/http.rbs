@@ -458,6 +458,7 @@ module HTTP
       def build_entry: (Response response, String body_string) -> Entry
       def cacheable_request?: (Request request) -> bool
       def cacheable_response?: (Response response) -> bool
+      def cacheable_status?: (Response::Status status) -> bool
       def selecting_header_names: (Headers headers) -> Array[String]
       def storable_vary?: (Array[String] names) -> bool
       def vary: (Headers headers) -> Array[String]
