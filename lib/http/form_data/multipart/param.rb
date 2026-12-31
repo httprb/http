@@ -43,8 +43,22 @@ module HTTP
         # @return [String]
         def header
           header = "Content-Disposition: form-data; #{parameters}#{CRLF}"
-          header << "Content-Type: #{@part.content_type}#{CRLF}" if @part.content_type
+          header << "Content-Type: #{content_type}#{CRLF}" if @part.content_type
           header << CRLF
+        end
+
+        # Returns the part's content type, refusing line breaks
+        #
+        # A CR or LF would end the Content-Type header and let the value
+        # add headers of its own to the part.
+        #
+        # @api private
+        # @return [String]
+        def content_type
+          value = String(@part.content_type)
+          raise Error, "Invalid part content type: #{value.inspect}" if value.match?(/[\r\n]/)
+
+          value
         end
 
         # Builds Content-Disposition parameters string

@@ -14,6 +14,21 @@ module HTTP
       # Thread-local cache key for normalized header names
       CACHE_KEY = :http_headers_normalizer_cache
 
+      # Most distinct names the cache holds before it is emptied
+      #
+      # Header names come from servers, so an unbounded cache would let a
+      # server grow memory without limit by sending fresh names each time.
+      MAX_CACHE_SIZE = 1_000
+
+      # Longest name, in bytes, that the cache keeps
+      #
+      # Standard header names are at most about 40 bytes, so 64 caches every
+      # name a client sees in practice. Longer names are normalized on each
+      # call instead, which keeps the cache under about 128 KB per thread
+      # (each entry holds a name and its normalized form, neither longer than
+      # this) however long the names a server sends.
+      MAX_CACHED_NAME_BYTESIZE = 64
+
       # Normalizes a header name to canonical form
       #
       # @example
@@ -22,9 +37,18 @@ module HTTP
       # @return [String]
       # @api public
       def call(name)
-        name  = name.to_s
+        name = name.to_s
+        return normalize_header(name) if name.bytesize > MAX_CACHED_NAME_BYTESIZE
+
         cache = (Thread.current[CACHE_KEY] ||= {})
-        value = (cache[name] ||= normalize_header(name))
+        value = cache.fetch(name) do
+          # The cache grows one name at a time, so it is full exactly when
+          # its size reaches the limit
+          case cache.size
+          when MAX_CACHE_SIZE then cache.clear
+          end
+          cache[name] = normalize_header(name)
+        end
 
         value.dup
       end

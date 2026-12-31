@@ -138,6 +138,16 @@ class DummyServer
       res.body = cookies.map { |c| "#{c.name}=#{c.value}" }.join("; ")
     end
 
+    get "/digest-challenge" do |req, res|
+      if req["Authorization"]
+        res.status = 200
+        res.body   = req["Authorization"]
+      else
+        res.status = 401
+        res["WWW-Authenticate"] = %(Digest realm="dummy", nonce="abc123", qop="auth")
+      end
+    end
+
     get "/redirect-with-cookie" do |_req, res|
       res.status      = 301
       res["Location"] = "http://#{server_addr}:#{server_port}/echo-cookies"
@@ -196,6 +206,13 @@ class DummyServer
       res.status      = 302
       res["Location"] = target
       res.cookies << SetCookie.new("from_origin", "yes", "/")
+    end
+
+    get "/redirect-setting-cookie" do |req, res|
+      params = query_params(req)
+      res.status        = 302
+      res["Location"]   = params["target"]
+      res["Set-Cookie"] = params["cookie"]
     end
   end
 end

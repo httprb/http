@@ -210,4 +210,30 @@ class HTTPFeaturesAutoInflateTest < Minitest::Test
 
     assert_same connection, stream.connection
   end
+
+  def test_max_size_defaults_to_nil
+    assert_nil feature.max_size
+  end
+
+  def test_max_size_can_be_set
+    assert_equal 1_024, HTTP::Features::AutoInflate.new(max_size: 1_024).max_size
+  end
+
+  def test_stream_for_passes_max_size_to_the_inflater
+    io = StringIO.new("".b)
+    gz = Zlib::GzipWriter.new(io)
+    gz.write("x" * 4_096)
+    gz.close
+    chunks = [io.string]
+    conn = fake(readpartial: proc { chunks.shift || raise(EOFError) })
+    body = HTTP::Features::AutoInflate.new(max_size: 100).stream_for(conn)
+
+    assert_raises(HTTP::BodyTooLargeError) { body.to_s }
+  end
+
+  def test_can_be_configured_through_use
+    feature = HTTP.use(auto_inflate: { max_size: 2_048 }).default_options.feature(:auto_inflate)
+
+    assert_equal 2_048, feature.max_size
+  end
 end

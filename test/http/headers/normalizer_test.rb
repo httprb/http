@@ -84,6 +84,87 @@ class HTTPHeadersNormalizerTest < Minitest::Test
     assert_includes err.message, '"invalid header"'
   end
 
+  def test_call_normalizes_a_long_name_without_caching_it
+    tail = "a" * 99
+    result = normalizer.call("x-a#{tail}")
+
+    assert_equal "X-A#{tail}", result
+    refute_predicate result, :frozen?
+    assert_nil Thread.current[HTTP::Headers::Normalizer::CACHE_KEY]
+  end
+
+  def test_call_caches_a_name_of_exactly_the_byte_limit
+    name = "x" * HTTP::Headers::Normalizer::MAX_CACHED_NAME_BYTESIZE
+    normalizer.call(name)
+
+    assert_equal({ name => name.capitalize }, Thread.current[HTTP::Headers::Normalizer::CACHE_KEY])
+  end
+
+  def test_call_does_not_cache_a_name_one_byte_over_the_limit
+    normalizer.call("x")
+    normalizer.call("x" * (HTTP::Headers::Normalizer::MAX_CACHED_NAME_BYTESIZE + 1))
+
+    assert_equal({ "x" => "X" }, Thread.current[HTTP::Headers::Normalizer::CACHE_KEY])
+  end
+
+  # 900 distinct 100 KB names used to leave about 180 MB in the cache
+  # (GHSA-ph5j-43wj-rccx). The cache must stay well under 1 MB.
+  def test_call_bounds_the_cache_size_in_bytes
+    cache_key = HTTP::Headers::Normalizer::CACHE_KEY
+    long_tail = "a" * 100_000
+    normalizer.call("Accept")
+    900.times { |i| normalizer.call("X-#{i}-#{long_tail}") }
+
+    assert_operator Thread.current[cache_key].sum { |k, v| k.bytesize + v.bytesize }, :<, 1_000_000
+  end
+
+  def test_call_bounds_the_cache_size
+    cache_key = HTTP::Headers::Normalizer::CACHE_KEY
+    max = HTTP::Headers::Normalizer::MAX_CACHE_SIZE
+    Thread.current[cache_key] = nil
+    (max * 3).times { |i| normalizer.call("X-H#{i}") }
+
+    assert_operator Thread.current[cache_key].size, :<=, max
+  ensure
+    Thread.current[cache_key] = nil
+  end
+
+  def test_call_empties_a_full_cache_before_adding_a_new_name
+    cache_key = HTTP::Headers::Normalizer::CACHE_KEY
+    max = HTTP::Headers::Normalizer::MAX_CACHE_SIZE
+    Thread.current[cache_key] = nil
+    max.times { |i| normalizer.call("X-H#{i}") }
+    normalizer.call("X-New")
+
+    assert_equal({ "X-New" => "X-New" }, Thread.current[cache_key])
+  ensure
+    Thread.current[cache_key] = nil
+  end
+
+  def test_call_keeps_a_full_cache_when_the_name_is_already_cached
+    cache_key = HTTP::Headers::Normalizer::CACHE_KEY
+    max = HTTP::Headers::Normalizer::MAX_CACHE_SIZE
+    Thread.current[cache_key] = nil
+    max.times { |i| normalizer.call("X-H#{i}") }
+    normalizer.call("X-H0")
+
+    assert_equal max, Thread.current[cache_key].size
+  ensure
+    Thread.current[cache_key] = nil
+  end
+
+  def test_call_keeps_caching_below_the_limit
+    cache_key = HTTP::Headers::Normalizer::CACHE_KEY
+    max = HTTP::Headers::Normalizer::MAX_CACHE_SIZE
+    Thread.current[cache_key] = nil
+    (max - 1).times { |i| normalizer.call("X-H#{i}") }
+    normalizer.call("X-New")
+
+    assert_equal max, Thread.current[cache_key].size
+  ensure
+    Thread.current[cache_key] = nil
+  end
+
   def test_call_freezes_cached_value_internally_but_returns_a_dup
     result = normalizer.call("accept")
 

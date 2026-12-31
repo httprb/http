@@ -366,6 +366,30 @@ class HTTPHeadersTest < Minitest::Test
     assert_equal %w[hoo=ray woo=hoo], headers.to_h["Set-Cookie"]
   end
 
+  def test_to_h_maps_each_wire_name_to_all_values_of_its_lookup_name
+    headers.add "Vary", "Accept"
+    headers.add "vary", "Origin"
+
+    assert_equal({ "Vary" => %w[Accept Origin], "vary" => %w[Accept Origin] }, headers.to_h)
+  end
+
+  def test_to_h_keeps_first_occurrence_order
+    headers.add "B", "1"
+    headers.add "A", "2"
+    headers.add "B", "3"
+
+    assert_equal %w[B A], headers.to_h.keys
+  end
+
+  def test_to_h_runs_in_linear_time_on_many_distinct_names
+    50_000.times { |i| headers.add "X-H#{i}", "v" }
+    started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    hash = headers.to_h
+
+    assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - started, :<, 5
+    assert_equal 50_000, hash.size
+  end
+
   # -- #to_a ------------------------------------------------------------------
 
   def test_to_a_returns_an_array
@@ -773,6 +797,52 @@ class HTTPHeadersTest < Minitest::Test
     assert_equal "text/xml", h[:accept]
   end
 
+  def test_merge_bang_keeps_every_value_of_a_repeated_header_in_other
+    other = HTTP::Headers.new
+    other.add "Vary", "Accept"
+    other.add "Vary", "Origin"
+
+    h = HTTP::Headers.new
+    h.add "Vary", "Cookie"
+    h.add "Host", "example.com"
+    h.merge!(other)
+
+    assert_equal [%w[Host example.com], %w[Vary Accept], %w[Vary Origin]], h.to_a
+  end
+
+  def test_merge_bang_replaces_values_under_a_differently_cased_name
+    headers.add "content-type", "text/html"
+    headers.merge!("Content-Type" => "application/json", "Accept" => "text/html")
+
+    assert_equal [%w[Content-Type application/json], %w[Accept text/html]], headers.to_a
+  end
+
+  def test_merge_bang_replaces_values_when_other_uses_a_lowercase_name
+    headers.add "Content-Type", "text/html"
+    headers.add "Accept", "text/html"
+    headers.merge!("content-type" => "application/json", "Host" => "example.com")
+
+    assert_equal [%w[Accept text/html], %w[content-type application/json], %w[Host example.com]], headers.to_a
+  end
+
+  def test_merge_bang_accepts_an_array_of_pairs
+    headers.add "Content-Type", "text/html"
+    headers.add "Accept", "text/html"
+    headers.merge!([%w[content-type application/json], %w[Host example.com]])
+
+    assert_equal [%w[Accept text/html], %w[content-type application/json], %w[Host example.com]], headers.to_a
+  end
+
+  def test_merge_bang_runs_in_linear_time_on_many_distinct_names
+    other = HTTP::Headers.new
+    50_000.times { |i| other.add "X-H#{i}", "v" }
+    started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    headers.merge!(other)
+
+    assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - started, :<, 5
+    assert_equal 50_000, headers.keys.size
+  end
+
   def test_merge_bang_uses_set_so_existing_values_are_replaced
     h = HTTP::Headers.new
     h.add :accept, "text/html"
@@ -867,6 +937,44 @@ class HTTPHeadersTest < Minitest::Test
     expected = [%w[Set-Cookie hoo=ray], %w[set_cookie woo=hoo], %w[Set-Cookie ta=da]]
 
     assert_equal expected.sort, HTTP::Headers.coerce(hdrs).to_a.sort
+  end
+
+  def test_coerce_copies_an_http_headers_instance_exactly
+    headers.add "Set-Cookie", "a=1"
+    headers.add "set-cookie", "b=2"
+    headers.add :accept, "text/html"
+    copy = HTTP::Headers.coerce(headers)
+
+    refute_same headers, copy
+    assert_equal [%w[Set-Cookie a=1], %w[set-cookie b=2], %w[Accept text/html]], copy.to_a
+  end
+
+  def test_coerce_of_an_http_headers_instance_does_not_share_state
+    headers.add "Accept", "text/html"
+    copy = HTTP::Headers.coerce(headers)
+    copy.add "Host", "example.com"
+
+    assert_equal [%w[Accept text/html]], headers.to_a
+  end
+
+  def test_coerce_returns_an_instance_of_the_receiver_for_a_headers_subclass
+    subclass = Class.new(HTTP::Headers)
+    other = subclass.new
+    other.add "Set-Cookie", "a=1"
+    other.add "set-cookie", "b=2"
+    copy = HTTP::Headers.coerce(other)
+
+    assert_instance_of HTTP::Headers, copy
+    assert_equal [%w[Set-Cookie a=1], %w[set-cookie b=2]], copy.to_a
+  end
+
+  def test_coerce_on_a_subclass_returns_an_instance_of_the_subclass
+    subclass = Class.new(HTTP::Headers)
+    headers.add "Accept", "text/html"
+    copy = subclass.coerce(headers)
+
+    assert_instance_of subclass, copy
+    assert_equal [%w[Accept text/html]], copy.to_a
   end
 
   def test_coerce_is_aliased_as_bracket

@@ -53,6 +53,9 @@ module HTTP
   # MIME type, or decoder fails). See `Exception#cause` for the original exception.
   class ParseError < ResponseError; end
 
+  # An inflated response body grew past the configured max_size
+  class BodyTooLargeError < ResponseError; end
+
   # Requested MimeType adapter not found.
   class UnsupportedMimeTypeError < Error; end
 

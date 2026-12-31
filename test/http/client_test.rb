@@ -679,6 +679,7 @@ class HTTPClientTest < Minitest::Test
       finish_response:        nil,
       keep_alive?:            true,
       expired?:               false,
+      compatible_with?:       true,
       close:                  nil,
       "pending_response=":    ->(*) {}
     )

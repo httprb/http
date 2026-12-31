@@ -266,6 +266,33 @@ class HTTPRequestTest < Minitest::Test
     assert_includes err.message, "exam ple.com".inspect
   end
 
+  def test_host_with_crlf_raises_request_error_when_host_header_is_given
+    err = assert_raises(HTTP::RequestError) do
+      build_request(uri: "https://a%0d%0ax-evil%0d%0a.example/", headers: { host: "example.com" })
+    end
+
+    assert_includes err.message, "a\r\nx-evil\r\n.example".inspect
+  end
+
+  def test_host_with_whitespace_raises_request_error_when_host_header_is_given
+    normalizer = lambda { |uri|
+      u = HTTP::URI.parse(uri)
+      u.host = "exam ple.com"
+      u
+    }
+
+    assert_raises(HTTP::RequestError) do
+      HTTP::Request.new(verb: :get, uri: "http://example.com/", headers: { host: "example.com" },
+                        uri_normalizer: normalizer)
+    end
+  end
+
+  def test_empty_host_raises_request_error_when_host_header_is_given
+    assert_raises(HTTP::RequestError) do
+      build_request(uri: "https:///foobar", headers: { host: "example.com" })
+    end
+  end
+
   def test_host_header_when_host_is_nil_raises_request_error
     normalizer = lambda { |uri|
       u = HTTP::URI.parse(uri)
@@ -1496,7 +1523,7 @@ class HTTPRequestTest < Minitest::Test
     assert_equal "test", req.body.source
   end
 
-  # #validate_method_and_scheme! (private)
+  # #validate_method_and_uri! (private)
 
   def test_validate_method_and_scheme_raises_http_uri_invalid_error_for_missing_scheme
     err = assert_raises(HTTP::URI::InvalidError) do

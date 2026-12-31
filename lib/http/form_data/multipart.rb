@@ -34,10 +34,13 @@ module HTTP
       #
       # @api public
       # @param [Enumerable, Hash, #to_h] data form data key-value pairs
-      # @param [String] boundary custom boundary string
+      # @param [String] boundary custom boundary string, without CR or LF
       # @param [String] content_type MIME type for the Content-Type header
+      # @raise [HTTP::FormData::Error] when the boundary contains CR or LF
       def initialize(data, boundary: self.class.generate_boundary, content_type: DEFAULT_CONTENT_TYPE)
-        @boundary     = boundary.to_s.freeze
+        @boundary = boundary.to_s.freeze
+        raise Error, "Invalid boundary: #{@boundary.inspect}" if @boundary.match?(/[\r\n]/)
+
         @content_type = content_type
         @io = CompositeIO.new(parts(data).flat_map { |part| [glue, part] } << tail)
       end

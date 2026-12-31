@@ -3,9 +3,37 @@
 module HTTP
   module Features
     # Automatically decompresses response bodies
+    #
+    # @example Limit how large an inflated body may grow
+    #   HTTP.use(auto_inflate: { max_size: 10 * 1024 * 1024 }).get(url)
+    #
     class AutoInflate < Feature
       SUPPORTED_ENCODING = Set.new(%w[deflate gzip x-gzip]).freeze
       private_constant :SUPPORTED_ENCODING
+
+      # Largest inflated body size in bytes, or nil for no limit
+      #
+      # @example
+      #   feature.max_size # => 10485760
+      #
+      # @return [Integer, nil]
+      # @api public
+      attr_reader :max_size
+
+      # Initializes the AutoInflate feature
+      #
+      # @example
+      #   AutoInflate.new(max_size: 10 * 1024 * 1024)
+      #
+      # @param max_size [Integer, nil] largest inflated body size in bytes.
+      #   Reading past it raises {HTTP::BodyTooLargeError}. A small
+      #   compressed body can inflate to gigabytes, so set this when the
+      #   server isn't trusted.
+      # @return [AutoInflate]
+      # @api public
+      def initialize(max_size: nil)
+        @max_size = max_size
+      end
 
       # Wraps a response with an auto-inflating body
       #
@@ -31,7 +59,7 @@ module HTTP
       # @return [HTTP::Response::Body]
       # @api public
       def stream_for(connection, encoding: Encoding::BINARY)
-        Response::Body.new(Response::Inflater.new(connection), encoding: encoding)
+        Response::Body.new(Response::Inflater.new(connection, max_size: max_size), encoding: encoding)
       end
 
       private

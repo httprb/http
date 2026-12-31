@@ -3,11 +3,15 @@
 require "test_helper"
 
 require "support/dummy_server"
+require "support/proxy_server"
+require "support/ssl_helper"
 
 class HTTPSessionTest < Minitest::Test
   cover "HTTP::Session*"
   run_server(:dummy) { DummyServer.new }
   run_server(:dummy2) { DummyServer.new }
+  run_server(:dummy_ssl) { DummyServer.new(ssl: true) }
+  run_server(:proxy) { ProxyServer.new }
 
   def session
     @session ||= HTTP::Session.new
@@ -323,6 +327,126 @@ class HTTPSessionTest < Minitest::Test
                 chained.instance_variable_get(:@clients)
   end
 
+  # persistent connections and per-request connection settings
+
+  def unverified_context
+    OpenSSL::SSL::SSLContext.new.tap { |ctx| ctx.verify_mode = OpenSSL::SSL::VERIFY_NONE }
+  end
+
+  # Requires verification, but trusts no CA
+  def distrustful_context
+    OpenSSL::SSL::SSLContext.new.tap do |ctx|
+      ctx.set_params(verify_mode: OpenSSL::SSL::VERIFY_PEER, cert_store: OpenSSL::X509::Store.new)
+    end
+  end
+
+  def socket_id(session, **)
+    session.get("#{dummy_ssl.endpoint}/socket", **).to_s
+  end
+
+  def test_persistent_verifies_the_server_when_a_later_request_has_a_stricter_ssl_context
+    session = HTTP.persistent(dummy_ssl.endpoint)
+
+    refute_empty socket_id(session, ssl_context: unverified_context)
+    assert_raises(OpenSSL::SSL::SSLError) { socket_id(session, ssl_context: distrustful_context) }
+  ensure
+    session&.close
+  end
+
+  def test_persistent_verifies_the_server_when_a_later_request_uses_the_default_settings
+    session = HTTP.persistent(dummy_ssl.endpoint)
+
+    refute_empty socket_id(session, ssl_context: unverified_context)
+    assert_raises(OpenSSL::SSL::SSLError) { socket_id(session) }
+  ensure
+    session&.close
+  end
+
+  def test_persistent_verifies_the_server_when_a_chained_session_uses_the_default_settings
+    session = HTTP.persistent(dummy_ssl.endpoint)
+
+    refute_empty socket_id(session, ssl_context: unverified_context)
+    assert_raises(OpenSSL::SSL::SSLError) { socket_id(session.headers("X-Test" => "1")) }
+  ensure
+    session&.close
+  end
+
+  def test_persistent_verifies_the_server_when_a_later_request_has_stricter_ssl_options
+    session = HTTP.persistent(dummy_ssl.endpoint)
+    strict  = { verify_mode: OpenSSL::SSL::VERIFY_PEER, cert_store: OpenSSL::X509::Store.new }
+
+    refute_empty socket_id(session, ssl: { verify_mode: OpenSSL::SSL::VERIFY_NONE })
+    assert_raises(OpenSSL::SSL::SSLError) { socket_id(session, ssl: strict) }
+  ensure
+    session&.close
+  end
+
+  def test_persistent_verifies_the_server_when_the_ssl_options_are_changed_in_place
+    session = HTTP.persistent(dummy_ssl.endpoint)
+    ssl     = { verify_mode: OpenSSL::SSL::VERIFY_NONE }
+
+    refute_empty socket_id(session, ssl: ssl)
+    ssl[:verify_mode] = OpenSSL::SSL::VERIFY_PEER
+    assert_raises(OpenSSL::SSL::SSLError) { socket_id(session, ssl: ssl) }
+  ensure
+    session&.close
+  end
+
+  def test_persistent_reconnects_when_the_ssl_socket_class_changes
+    session = HTTP.persistent(dummy_ssl.endpoint)
+    context = SSLHelper.client_context
+    first   = socket_id(session, ssl_context: context)
+
+    refute_equal first, socket_id(session, ssl_context: context, ssl_socket_class: Class.new(OpenSSL::SSL::SSLSocket))
+  ensure
+    session&.close
+  end
+
+  def test_persistent_reuses_the_connection_for_the_same_ssl_context
+    session = HTTP.persistent(dummy_ssl.endpoint)
+    context = SSLHelper.client_context
+
+    assert_equal socket_id(session, ssl_context: context), socket_id(session, ssl_context: context)
+  ensure
+    session&.close
+  end
+
+  def test_persistent_reuses_the_connection_for_equal_ssl_options
+    session = HTTP.persistent(dummy_ssl.endpoint)
+
+    assert_equal socket_id(session, ssl: SSLHelper.client_params), socket_id(session, ssl: SSLHelper.client_params)
+  ensure
+    session&.close
+  end
+
+  def test_persistent_ignores_ssl_settings_for_plain_http
+    session = HTTP.persistent(dummy.endpoint)
+    first   = session.get("/socket", ssl_context: unverified_context).to_s
+
+    assert_equal first, session.get("/socket").to_s
+  ensure
+    session&.close
+  end
+
+  def test_persistent_keeps_an_unread_response_readable_when_reconnecting
+    session = HTTP.persistent(dummy_ssl.endpoint)
+    unread  = session.get("/", ssl_context: unverified_context)
+    session.get("/", ssl_context: SSLHelper.client_context)
+
+    assert_equal "<!doctype html>", unread.to_s
+  ensure
+    session&.close
+  end
+
+  def test_persistent_connects_through_a_proxy_given_after_a_direct_request
+    session = HTTP.persistent(dummy.endpoint)
+
+    assert_nil session.get("/").headers["X-Proxied"]
+    assert_equal "true", session.via(proxy.addr, proxy.port).get("/").headers["X-Proxied"]
+  ensure
+    session&.close
+  end
+
   # base_uri
 
   def test_base_uri_returns_a_session_from_base_uri
@@ -391,6 +515,161 @@ class HTTPSessionTest < Minitest::Test
     assert_equal "from_origin=yes", response.to_s
   ensure
     session&.close
+  end
+
+  # cookie scoping on redirects
+
+  # The dummy servers listen on 127.0.0.1, so "localhost" reaches the same
+  # server under a different host name.
+  def trusted_endpoint
+    "http://localhost:#{dummy.port}"
+  end
+
+  def other_host_echo
+    "#{dummy.endpoint}/echo-cookies"
+  end
+
+  def redirect_to(base, target)
+    "#{base}/cross-origin-redirect?#{URI.encode_www_form(target: target)}"
+  end
+
+  def redirect_setting_cookie(base, target, cookie)
+    "#{base}/redirect-setting-cookie?#{URI.encode_www_form(target: target, cookie: cookie)}"
+  end
+
+  def test_digest_auth_does_not_answer_a_challenge_from_a_different_host
+    response = HTTP.digest_auth(user: "admin", pass: "secret").follow
+                   .get(redirect_to(trusted_endpoint, "#{dummy.endpoint}/digest-challenge"))
+
+    assert_equal 401, response.status.code
+  end
+
+  def test_digest_auth_does_not_answer_a_challenge_from_a_different_host_in_a_persistent_session
+    session = HTTP.persistent(trusted_endpoint).digest_auth(user: "admin", pass: "secret").follow
+    response = session.get(redirect_to(trusted_endpoint, "#{dummy.endpoint}/digest-challenge"))
+
+    assert_equal 401, response.status.code
+  ensure
+    session&.close
+  end
+
+  def test_digest_auth_does_not_answer_a_challenge_after_redirects_return_to_the_origin
+    back = "#{trusted_endpoint}/digest-challenge"
+    response = HTTP.digest_auth(user: "admin", pass: "secret").follow
+                   .get(redirect_to(trusted_endpoint, redirect_to(dummy.endpoint, back)))
+
+    assert_equal 401, response.status.code
+  end
+
+  def test_digest_auth_answers_a_challenge_after_a_same_origin_redirect
+    response = HTTP.digest_auth(user: "admin", pass: "secret").follow
+                   .get(redirect_to(trusted_endpoint, "#{trusted_endpoint}/digest-challenge"))
+
+    assert_equal 200, response.status.code
+    assert_match(/\ADigest username="admin"/, response.to_s)
+  end
+
+  def test_cookie_scoping_does_not_send_caller_cookies_to_a_different_host
+    response = HTTP.cookies(session: "secret").follow
+                   .get(redirect_to(trusted_endpoint, other_host_echo))
+
+    assert_equal "", response.to_s
+  end
+
+  def test_cookie_scoping_does_not_send_a_caller_cookie_header_to_a_different_host
+    response = HTTP.auth("Bearer token").headers("Cookie" => "session=secret").follow
+                   .get(redirect_to(trusted_endpoint, other_host_echo))
+
+    assert_equal "", response.to_s
+  end
+
+  def test_cookie_scoping_does_not_send_caller_cookies_to_a_different_port
+    response = HTTP.cookies(session: "secret").follow
+                   .get(redirect_to(dummy.endpoint, "#{dummy2.endpoint}/echo-cookies"))
+
+    assert_equal "", response.to_s
+  end
+
+  def test_cookie_scoping_does_not_send_caller_cookies_through_a_persistent_session
+    session = HTTP.persistent(trusted_endpoint).cookies(session: "secret").follow
+    response = session.get(redirect_to(trusted_endpoint, other_host_echo))
+
+    assert_equal "", response.to_s
+  ensure
+    session&.close
+  end
+
+  def test_cookie_scoping_does_not_send_caller_cookies_when_redirected_back_to_the_original_origin
+    back = "#{trusted_endpoint}/echo-cookies"
+    response = HTTP.cookies(session: "secret").follow
+                   .get(redirect_to(trusted_endpoint, redirect_to(dummy.endpoint, back)))
+
+    assert_equal "", response.to_s
+  end
+
+  def test_cookie_scoping_sends_a_set_cookie_when_redirected_back_to_its_host
+    back = "#{trusted_endpoint}/echo-cookies"
+    url = redirect_setting_cookie(trusted_endpoint, redirect_to(dummy.endpoint, back), "sid=1; Path=/")
+    response = HTTP.cookies(session: "secret").follow.get(url)
+
+    assert_equal "sid=1", response.to_s
+  end
+
+  def test_cookie_scoping_sends_caller_cookies_to_another_path_on_the_same_origin
+    response = HTTP.cookies(session: "secret").follow
+                   .get(redirect_to(trusted_endpoint, "#{trusted_endpoint}/echo-cookies"))
+
+    assert_equal "session=secret", response.to_s
+  end
+
+  def test_cookie_scoping_does_not_send_a_host_only_set_cookie_to_a_different_host
+    url = redirect_setting_cookie(trusted_endpoint, other_host_echo, "sid=secret; Path=/; HttpOnly")
+    response = HTTP.follow.get(url)
+
+    assert_equal "", response.to_s
+  end
+
+  def test_cookie_scoping_does_not_send_a_domain_set_cookie_to_a_different_host
+    url = redirect_setting_cookie(trusted_endpoint, other_host_echo, "sid=secret; Domain=localhost; Path=/")
+    response = HTTP.follow.get(url)
+
+    assert_equal "", response.to_s
+  end
+
+  def test_cookie_scoping_does_not_send_a_set_cookie_back_to_a_different_host
+    planted = redirect_setting_cookie(dummy.endpoint, "#{trusted_endpoint}/echo-cookies", "planted=1; Path=/")
+    response = HTTP.follow.get(redirect_to(trusted_endpoint, planted))
+
+    assert_equal "", response.to_s
+  end
+
+  def test_cookie_scoping_does_not_send_a_set_cookie_outside_its_path
+    url = redirect_setting_cookie(trusted_endpoint, "#{trusted_endpoint}/echo-cookies", "sid=secret; Path=/admin")
+    response = HTTP.follow.get(url)
+
+    assert_equal "", response.to_s
+  end
+
+  def test_cookie_scoping_sends_a_set_cookie_within_its_path
+    target = "#{trusted_endpoint}/echo-cookies"
+    url = redirect_setting_cookie(trusted_endpoint, target, "sid=secret; Path=/echo-cookies")
+    response = HTTP.follow.get(url)
+
+    assert_equal "sid=secret", response.to_s
+  end
+
+  def test_cookie_scoping_does_not_send_a_secure_set_cookie_over_plain_http
+    url = redirect_setting_cookie(dummy_ssl.endpoint, other_host_echo, "sid=secret; Secure; Path=/")
+    response = HTTP::Session.new(ssl_context: SSLHelper.client_context).follow.get(url)
+
+    assert_equal "", response.to_s
+  end
+
+  def test_cookie_scoping_sends_a_non_secure_set_cookie_from_https_to_http_on_the_same_host
+    url = redirect_setting_cookie(dummy_ssl.endpoint, other_host_echo, "sid=plain; Path=/")
+    response = HTTP::Session.new(ssl_context: SSLHelper.client_context).follow.get(url)
+
+    assert_equal "sid=plain", response.to_s
   end
 
   def test_cross_origin_reuses_pooled_connections_within_the_same_origin

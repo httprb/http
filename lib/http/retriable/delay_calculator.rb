@@ -5,13 +5,19 @@ module HTTP
     # Calculates retry delays with support for Retry-After headers
     # @api private
     class DelayCalculator
+      # Longest wait between retries unless max_delay says otherwise
+      #
+      # A Retry-After header comes from the server, so without a cap a
+      # server could make the client sleep for as long as it liked.
+      DEFAULT_MAX_DELAY = 60
+
       # Initializes the delay calculator
       #
       # @param [#call, Numeric, nil] delay delay value or proc
-      # @param [#to_f] max_delay maximum delay cap
+      # @param [#to_f] max_delay maximum delay cap in seconds
       # @api private
       # @return [HTTP::Retriable::DelayCalculator]
-      def initialize(delay: nil, max_delay: Float::MAX)
+      def initialize(delay: nil, max_delay: DEFAULT_MAX_DELAY)
         @max_delay = Float(max_delay)
         if delay.respond_to?(:call)
           @delay_proc = delay
@@ -48,6 +54,9 @@ module HTTP
 
       # Parses delay from Retry-After header value
       #
+      # A date that matches the format but isn't a real date (such as day 0)
+      # counts as no delay, like any other value that can't be parsed.
+      #
       # @param [String] value
       # @api private
       # @return [Numeric]
@@ -55,10 +64,12 @@ module HTTP
         value = String(value).strip
 
         case value
-        when RFC2822_DATE_REGEX then DateTime.rfc2822(value).to_time - Time.now.utc
+        when RFC2822_DATE_REGEX then Time.rfc2822(value) - Time.now
         when /\A\d+$/           then value.to_i
         else 0
         end
+      rescue ArgumentError
+        0
       end
 
       # Calculates delay based on iteration number

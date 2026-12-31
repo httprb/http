@@ -34,6 +34,61 @@ module HTTP
         end
       end
 
+      # Connect socket and set up proxy/TLS
+      # @param (see Connection#initialize)
+      # @return [void]
+      # @api private
+      def connect_socket(req, options)
+        remember_settings(req, options)
+        @socket = options.timeout_class.new(**options.timeout_options)
+        @socket.connect(options.socket_class, req.socket_host, req.socket_port, nodelay: options.nodelay)
+
+        send_proxy_connect_request(req)
+        start_tls(req, options)
+        reset_timer
+      end
+
+      # Remember the settings that only take effect while connecting
+      #
+      # @param (see Connection#initialize)
+      # @return [void]
+      # @api private
+      def remember_settings(req, options)
+        @proxy_settings   = settings_copy(req.proxy)
+        @tls_settings     = tls_settings(req, options)
+        @ssl_socket_class = options.ssl_socket_class
+      end
+
+      # Whether the request's settings match the remembered ones
+      #
+      # @param (see Connection#initialize)
+      # @return [Boolean]
+      # @api private
+      def settings_match?(req, options)
+        @proxy_settings == settings_copy(req.proxy) && @tls_settings == tls_settings(req, options) &&
+          @ssl_socket_class.equal?(options.ssl_socket_class)
+      end
+
+      # The TLS settings a request connects with, or nil for plain HTTP
+      #
+      # @param (see Connection#initialize)
+      # @return [OpenSSL::SSL::SSLContext, Hash, nil]
+      # @api private
+      def tls_settings(req, options)
+        options.ssl_context || settings_copy(options.ssl) if req.uri.https?
+      end
+
+      # A copy of a settings Hash, so that later changes to it are noticed
+      #
+      # An empty or missing Hash gives nil, without allocating.
+      #
+      # @param [Hash, nil] settings
+      # @return [Hash, nil]
+      # @api private
+      def settings_copy(settings)
+        settings.dup unless settings.nil? || settings.empty?
+      end
+
       # Sets up SSL context and starts TLS if needed
       # @param (see Connection#initialize)
       # @return [void]
