@@ -27,6 +27,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `HTTP::ContentType.parse` now accepts whitespace around the `=` in the
+  `charset` parameter (e.g. `text/plain; charset = utf-8`), as allowed for
+  HTTP field parameters by RFC 9110. Previously such a header parsed with a
+  `nil` charset, so responses fell back to the default encoding.
 - Building a default `Host` header now raises `HTTP::RequestError` when the
   request URI has a nil host (previously `NoMethodError`) or an empty host
   (e.g. `https:///path` or `https://:123/path`, which previously produced

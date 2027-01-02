@@ -6,7 +6,7 @@ module HTTP
     # Pattern for extracting MIME type from Content-Type header
     MIME_TYPE_RE = %r{^([^/]+/[^;]+)(?:$|;)}
     # Pattern for extracting charset from Content-Type header
-    CHARSET_RE   = /;\s*charset=([^;]+)/i
+    CHARSET_RE   = /;\s*charset\s*=\s*([^;]+)/i
 
     # MIME type of the content
     #

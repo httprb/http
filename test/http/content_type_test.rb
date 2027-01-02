@@ -127,6 +127,20 @@ class HTTPContentTypeTest < Minitest::Test
     assert_equal "utf-8", ct.charset
   end
 
+
+  def test_parse_with_whitespace_around_charset_equals_sign
+    ct = HTTP::ContentType.parse "text/plain; charset = utf-8"
+
+    assert_equal "text/plain", ct.mime_type
+    assert_equal "utf-8", ct.charset
+  end
+
+  def test_parse_with_tab_before_charset_equals_sign
+    ct = HTTP::ContentType.parse "text/plain; charset\t=\t\"utf-8\""
+
+    assert_equal "utf-8", ct.charset
+  end
+
   # -- #deconstruct_keys ------------------------------------------------------
 
   def test_deconstruct_keys_returns_all_keys_when_given_nil
